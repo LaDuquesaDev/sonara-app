@@ -14,9 +14,9 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import YoutubePlayer from 'react-native-youtube-iframe';
 import { useStore } from '../src/store/useStore';
-import { ChordDisplay } from '../src/components/ChordDisplay';
-import { YouTubeWebPlayer } from '../src/components/YouTubeWebPlayer';
+import { Fretboard } from '../src/components/Fretboard';
 import { api } from '../src/services/api';
+import { Instrument } from '../src/types';
 
 const { width } = Dimensions.get('window');
 
@@ -55,7 +55,6 @@ export default function PlayerScreen() {
             setCurrentTime(time);
           }
         } catch (error) {
-          // Silently handle errors
           console.log('Error getting current time:', error);
         }
       }, 500);
@@ -67,6 +66,15 @@ export default function PlayerScreen() {
       }
     };
   }, [playing]);
+
+  // Find current chord based on time
+  const currentChordIndex = currentSong?.chords.findIndex((chord, index) => {
+    const nextChord = currentSong.chords[index + 1];
+    return currentTime >= chord.timestamp && 
+           (!nextChord || currentTime < nextChord.timestamp);
+  }) ?? 0;
+
+  const currentChord = currentSong?.chords[currentChordIndex] || currentSong?.chords[0];
 
   const handleSaveToFavorites = async () => {
     if (!currentSong || isSaved) return;
@@ -142,26 +150,18 @@ export default function PlayerScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* YouTube Player */}
-        <View style={styles.playerContainer}>
+        {/* Hidden YouTube Player (Audio Only) */}
+        <View style={styles.hiddenPlayer}>
           {Platform.OS === 'web' ? (
-            // For web, use iframe since react-native-youtube-iframe has issues
             <iframe
-              src={`https://www.youtube.com/embed/${currentSong.video_id}?enablejsapi=1`}
-              style={{
-                width: '100%',
-                height: 220,
-                border: 'none',
-                borderRadius: 16,
-              }}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-              allowFullScreen
+              src={`https://www.youtube.com/embed/${currentSong.video_id}?autoplay=0&enablejsapi=1`}
+              style={{ width: 1, height: 1, border: 'none' }}
+              allow="autoplay"
             />
           ) : (
-            // For native platforms (iOS/Android), use react-native-youtube-iframe
             <YoutubePlayer
               ref={playerRef}
-              height={220}
+              height={1}
               videoId={currentSong.video_id}
               play={playing}
               onChangeState={onStateChange}
@@ -169,7 +169,7 @@ export default function PlayerScreen() {
                 androidLayerType: Platform.OS === 'android' ? 'hardware' : undefined,
               }}
               initialPlayerParams={{
-                controls: true,
+                controls: false,
                 modestbranding: true,
                 rel: false,
               }}
@@ -177,28 +177,53 @@ export default function PlayerScreen() {
           )}
         </View>
 
-        {/* Instrument & Difficulty Info */}
-        <View style={styles.infoContainer}>
-          <View style={styles.infoBadge}>
-            <Ionicons name="musical-notes" size={16} color="#6366f1" />
-            <Text style={styles.infoBadgeText}>
-              {currentSong.instrument.charAt(0).toUpperCase() + currentSong.instrument.slice(1)}
-            </Text>
-          </View>
-          <View style={[styles.infoBadge, styles.difficultyBadge]}>
-            <Ionicons name="bar-chart" size={16} color="#f59e0b" />
-            <Text style={styles.infoBadgeText}>
-              {currentSong.difficulty.charAt(0).toUpperCase() + currentSong.difficulty.slice(1)}
-            </Text>
-          </View>
+        {/* Playback Controls */}
+        <View style={styles.controls}>
+          <TouchableOpacity
+            style={styles.playButton}
+            onPress={() => setPlaying(!playing)}
+          >
+            <Ionicons
+              name={playing ? 'pause' : 'play'}
+              size={40}
+              color="#fff"
+            />
+          </TouchableOpacity>
         </View>
 
-        {/* Chord Display */}
-        <ChordDisplay chords={currentSong.chords} currentTime={currentTime} />
+        {/* Visual Fretboard Display */}
+        {currentChord && (
+          <View style={styles.fretboardContainer}>
+            <Fretboard
+              instrument={currentSong.instrument as Instrument}
+              fingering={currentChord.fingering || []}
+              chordName={currentChord.chord}
+            />
+            {currentChord.lyric && (
+              <Text style={styles.lyricText}>{currentChord.lyric}</Text>
+            )}
+          </View>
+        )}
+
+        {/* Progress Info */}
+        <View style={styles.progressInfo}>
+          <Text style={styles.progressText}>
+            Chord {currentChordIndex + 1} of {currentSong.chords.length}
+          </Text>
+          <Text style={styles.timeText}>
+            {formatTime(currentTime)} / {formatTime(currentSong.chords[currentSong.chords.length - 1]?.timestamp || 0)}
+          </Text>
+        </View>
       </View>
     </SafeAreaView>
   );
 }
+
+const formatTime = (seconds: number): string => {
+  const mins = Math.floor(seconds / 60);
+  const secs = Math.floor(seconds % 60);
+  return `${mins}:${secs.toString().padStart(2, '0')}`;
+};
 
 const styles = StyleSheet.create({
   safeArea: {
@@ -252,33 +277,62 @@ const styles = StyleSheet.create({
   saveButtonDisabled: {
     opacity: 0.6,
   },
-  playerContainer: {
-    backgroundColor: '#000',
-    borderRadius: 16,
-    overflow: 'hidden',
-    marginBottom: 16,
-    height: 220,
+  hiddenPlayer: {
+    width: 1,
+    height: 1,
+    opacity: 0,
+    position: 'absolute',
   },
-  infoContainer: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: 8,
-  },
-  infoBadge: {
-    flexDirection: 'row',
+  controls: {
     alignItems: 'center',
-    backgroundColor: '#ede9fe',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
+    marginVertical: 16,
+  },
+  playButton: {
+    width: 80,
+    height: 80,
+    borderRadius: 40,
+    backgroundColor: '#6366f1',
+    justifyContent: 'center',
+    alignItems: 'center',
+    shadowColor: '#6366f1',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.3,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  fretboardContainer: {
+    flex: 1,
+    backgroundColor: '#fff',
     borderRadius: 20,
-    gap: 6,
+    padding: 16,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 12,
+    elevation: 5,
   },
-  difficultyBadge: {
-    backgroundColor: '#fef3c7',
-  },
-  infoBadgeText: {
-    fontSize: 12,
+  lyricText: {
+    textAlign: 'center',
+    fontSize: 16,
     fontWeight: '600',
     color: '#4b5563',
+    marginTop: 16,
+    fontStyle: 'italic',
+  },
+  progressInfo: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    paddingVertical: 16,
+    paddingHorizontal: 8,
+  },
+  progressText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#6b7280',
+  },
+  timeText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#6b7280',
   },
 });

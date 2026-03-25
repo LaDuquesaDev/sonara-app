@@ -6,6 +6,7 @@ class ChordLine(BaseModel):
     timestamp: float
     chord: str
     lyric: Optional[str] = None
+    fingering: List[int] = []  # Fret positions for each string (0=open, -1=muted, 1-20=fret)
 
 class Favorite(BaseModel):
     youtube_url: str
