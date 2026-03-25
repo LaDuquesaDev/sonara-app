@@ -2,7 +2,8 @@ export interface ChordLine {
   timestamp: number;
   chord: string;
   lyric?: string;
-  fingering: number[];  // Fret positions: -1=muted, 0=open, 1-20=fret number
+  fingering: number[];
+  strumming?: string;
 }
 
 export interface SongData {
