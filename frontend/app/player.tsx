@@ -150,21 +150,30 @@ export default function PlayerScreen() {
           </TouchableOpacity>
         </View>
 
-        {/* Hidden YouTube Player (Audio Only) */}
-        <View style={styles.hiddenPlayer}>
+        {/* YouTube Audio Player (Hidden but Functional) */}
+        <View style={styles.audioPlayerContainer}>
           {Platform.OS === 'web' ? (
-            <iframe
-              src={`https://www.youtube.com/embed/${currentSong.video_id}?autoplay=0&enablejsapi=1`}
-              style={{ width: 1, height: 1, border: 'none' }}
-              allow="autoplay"
+            <div
+              dangerouslySetInnerHTML={{
+                __html: `
+                  <iframe
+                    id="youtube-player"
+                    src="https://www.youtube.com/embed/${currentSong.video_id}?enablejsapi=1&controls=0&modestbranding=1&playsinline=1"
+                    allow="autoplay; encrypted-media"
+                    style="width: 100%; height: 100%;"
+                  ></iframe>
+                `,
+              }}
             />
           ) : (
             <YoutubePlayer
               ref={playerRef}
-              height={1}
+              height={200}
+              width={300}
               videoId={currentSong.video_id}
               play={playing}
               onChangeState={onStateChange}
+              volume={100}
               webViewProps={{
                 androidLayerType: Platform.OS === 'android' ? 'hardware' : undefined,
               }}
@@ -172,6 +181,7 @@ export default function PlayerScreen() {
                 controls: false,
                 modestbranding: true,
                 rel: false,
+                preventFullScreen: true,
               }}
             />
           )}
@@ -182,13 +192,17 @@ export default function PlayerScreen() {
           <TouchableOpacity
             style={styles.playButton}
             onPress={() => setPlaying(!playing)}
+            activeOpacity={0.8}
           >
             <Ionicons
               name={playing ? 'pause' : 'play'}
-              size={40}
+              size={48}
               color="#fff"
             />
           </TouchableOpacity>
+          <Text style={styles.controlHint}>
+            {playing ? 'Playing' : 'Tap to Play'}
+          </Text>
         </View>
 
         {/* Visual Fretboard Display */}
@@ -277,28 +291,36 @@ const styles = StyleSheet.create({
   saveButtonDisabled: {
     opacity: 0.6,
   },
-  hiddenPlayer: {
-    width: 1,
-    height: 1,
+  audioPlayerContainer: {
+    width: 0,
+    height: 0,
     opacity: 0,
+    overflow: 'hidden',
     position: 'absolute',
+    top: -1000,
   },
   controls: {
     alignItems: 'center',
-    marginVertical: 16,
+    marginVertical: 20,
   },
   playButton: {
-    width: 80,
-    height: 80,
-    borderRadius: 40,
+    width: 90,
+    height: 90,
+    borderRadius: 45,
     backgroundColor: '#6366f1',
     justifyContent: 'center',
     alignItems: 'center',
     shadowColor: '#6366f1',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 5,
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.4,
+    shadowRadius: 12,
+    elevation: 8,
+  },
+  controlHint: {
+    marginTop: 12,
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#6b7280',
   },
   fretboardContainer: {
     flex: 1,
