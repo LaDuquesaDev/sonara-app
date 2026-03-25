@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
 import {
   View,
   Text,
@@ -12,9 +12,10 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { WebView } from 'react-native-webview';
+import YoutubePlayer from 'react-native-youtube-iframe';
 import { useStore } from '../src/store/useStore';
 import { ChordDisplay } from '../src/components/ChordDisplay';
+import { YouTubeWebPlayer } from '../src/components/YouTubeWebPlayer';
 import { api } from '../src/services/api';
 
 const { width } = Dimensions.get('window');
@@ -25,8 +26,7 @@ export default function PlayerScreen() {
   const [currentTime, setCurrentTime] = useState(0);
   const [isSaved, setIsSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
-  const webViewRef = useRef<any>(null);
+  const playerRef = useRef<any>(null);
 
   useEffect(() => {
     if (!currentSong) {
@@ -34,21 +34,36 @@ export default function PlayerScreen() {
     }
   }, [currentSong]);
 
+  // Handle player state changes
+  const onStateChange = useCallback((state: string) => {
+    if (state === 'playing') {
+      setPlaying(true);
+    } else if (state === 'paused' || state === 'ended') {
+      setPlaying(false);
+    }
+  }, []);
+
+  // Track current time while playing
   useEffect(() => {
-    // Simulate time progression for chord sync
-    if (playing) {
-      intervalRef.current = setInterval(() => {
-        setCurrentTime((prev) => prev + 0.5);
+    let interval: NodeJS.Timeout | null = null;
+    
+    if (playing && playerRef.current) {
+      interval = setInterval(async () => {
+        try {
+          const time = await playerRef.current?.getCurrentTime();
+          if (typeof time === 'number') {
+            setCurrentTime(time);
+          }
+        } catch (error) {
+          // Silently handle errors
+          console.log('Error getting current time:', error);
+        }
       }, 500);
-    } else {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
-      }
     }
 
     return () => {
-      if (intervalRef.current) {
-        clearInterval(intervalRef.current);
+      if (interval) {
+        clearInterval(interval);
       }
     };
   }, [playing]);
@@ -129,34 +144,37 @@ export default function PlayerScreen() {
 
         {/* YouTube Player */}
         <View style={styles.playerContainer}>
-          <WebView
-            ref={webViewRef}
-            style={styles.webView}
-            source={{
-              html: `
-                <!DOCTYPE html>
-                <html>
-                  <head>
-                    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-                    <style>
-                      * { margin: 0; padding: 0; }
-                      body { background: #000; }
-                      iframe { width: 100vw; height: 100vh; border: none; }
-                    </style>
-                  </head>
-                  <body>
-                    <iframe
-                      src="https://www.youtube.com/embed/${currentSong.video_id}?autoplay=0&controls=1&rel=0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                      allowfullscreen
-                    ></iframe>
-                  </body>
-                </html>
-              `,
-            }}
-            allowsInlineMediaPlayback
-            mediaPlaybackRequiresUserAction={false}
-          />
+          {Platform.OS === 'web' ? (
+            // For web, use iframe since react-native-youtube-iframe has issues
+            <iframe
+              src={`https://www.youtube.com/embed/${currentSong.video_id}?enablejsapi=1`}
+              style={{
+                width: '100%',
+                height: 220,
+                border: 'none',
+                borderRadius: 16,
+              }}
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowFullScreen
+            />
+          ) : (
+            // For native platforms (iOS/Android), use react-native-youtube-iframe
+            <YoutubePlayer
+              ref={playerRef}
+              height={220}
+              videoId={currentSong.video_id}
+              play={playing}
+              onChangeState={onStateChange}
+              webViewProps={{
+                androidLayerType: Platform.OS === 'android' ? 'hardware' : undefined,
+              }}
+              initialPlayerParams={{
+                controls: true,
+                modestbranding: true,
+                rel: false,
+              }}
+            />
+          )}
         </View>
 
         {/* Instrument & Difficulty Info */}
@@ -240,10 +258,6 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     marginBottom: 16,
     height: 220,
-  },
-  webView: {
-    flex: 1,
-    backgroundColor: '#000',
   },
   infoContainer: {
     flexDirection: 'row',
