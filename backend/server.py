@@ -7,7 +7,7 @@ import os
 load_dotenv()
 
 # Import routes
-from routes import chords, favorites
+from routes import chords, favorites, audio
 
 app = FastAPI(title="Music Cover Learning API")
 
@@ -23,6 +23,7 @@ app.add_middleware(
 # Include routers
 app.include_router(chords.router)
 app.include_router(favorites.router)
+app.include_router(audio.router)
 
 @app.get("/api/health")
 async def health_check():

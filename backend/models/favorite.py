@@ -7,6 +7,7 @@ class ChordLine(BaseModel):
     chord: str
     lyric: Optional[str] = None
     fingering: List[int] = []  # Fret positions for each string (0=open, -1=muted, 1-20=fret)
+    strumming: str = "↓"  # Strumming pattern: ↓ (down) or ↑ (up) or ↓↑ (down-up)
 
 class Favorite(BaseModel):
     youtube_url: str
