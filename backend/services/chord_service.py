@@ -1,14 +1,16 @@
 from typing import List, Dict
-from emergentintegrations.llm.chat import LlmChat, UserMessage
 import os
 import json
 import asyncio
+import openai
 
 class ChordService:
     """Service to generate and adapt chords using LLM"""
     
     def __init__(self):
-        self.api_key = os.getenv("EMERGENT_LLM_KEY")
+        self.api_key = os.getenv("OPENAI_API_KEY")
+        if self.api_key:
+            openai.api_key = self.api_key
         
     async def generate_chords(
         self,
@@ -51,15 +53,7 @@ This means: mute low E, 3rd fret on A, 2nd fret on D, open G, 1st fret on B, ope
 
 Return ONLY a JSON array, no other text."""
         
-        # Create LLM chat instance
-        chat = LlmChat(
-            api_key=self.api_key,
-            session_id=f"chord_gen_{song_title.replace(' ', '_')}",
-            system_message=system_message
-        ).with_model("openai", "gpt-5.2")
-        
-        # Create user prompt
-        user_prompt = f"""Generate a chord progression with FINGERING POSITIONS for "{song_title}" by {artist}.
+        user_prompt = f"""Generate a chord progression with FINGERING POSITIONS for \"{song_title}\" by {artist}.
 
 Instrument: {instrument} ({inst_info['strings']} strings, tuning: {inst_info['tuning']})
 Difficulty: {difficulty}
@@ -79,19 +73,37 @@ Return as JSON array with this EXACT structure:
 
 CRITICAL: Every chord MUST have a "fingering" array with exactly {inst_info['strings']} numbers.
 Return ONLY the JSON array, nothing else."""
-        
-        user_message = UserMessage(text=user_prompt)
-        
+
+        if not self.api_key:
+            return self._get_fallback_chords(difficulty, instrument)
+
         try:
-            # Send message and get response
-            response = await chat.send_message(user_message)
-            
-            # Parse JSON response
-            clean_response = response.strip()
+            response = await asyncio.to_thread(
+                openai.ChatCompletion.create,
+                model="gpt-4o-mini",
+                messages=[
+                    {"role": "system", "content": system_message},
+                    {"role": "user", "content": user_prompt},
+                ],
+                temperature=0.7,
+                max_tokens=900,
+                n=1,
+            )
+
+            raw_response = ""
+            if response and response.choices:
+                first_choice = response.choices[0]
+                message = getattr(first_choice, "message", None) or first_choice.get("message", {})
+                if isinstance(message, dict):
+                    raw_response = message.get("content", "")
+                else:
+                    raw_response = getattr(message, "content", "") or ""
+
+            clean_response = raw_response.strip()
             if clean_response.startswith("```"):
-                lines = clean_response.split('\n')
-                clean_response = '\n'.join(lines[1:-1])
-            
+                lines = clean_response.split("\n")
+                clean_response = "\n".join(lines[1:-1])
+
             clean_response = clean_response.replace("```json", "").replace("```", "").strip()
             
             chords = json.loads(clean_response)
@@ -122,7 +134,7 @@ Return ONLY the JSON array, nothing else."""
         except Exception as e:
             print(f"Error generating chords: {e}")
             return self._get_fallback_chords(difficulty, instrument)
-    
+
     def _get_default_fingering(self, chord_name: str, instrument: str) -> List[int]:
         """Get default fingering for common chords"""
         # Common chord fingerings

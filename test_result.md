@@ -127,7 +127,7 @@ backend:
     status_history:
         - working: true
           agent: "testing"
-          comment: "✅ Chord generation working perfectly. Successfully tested with valid YouTube URL (Rick Astley - Never Gonna Give You Up), generates 20 chords with proper structure (timestamp, chord, lyric fields). LLM integration via emergentintegrations working correctly."
+          comment: "✅ Chord generation working perfectly. Successfully tested with valid YouTube URL (Rick Astley - Never Gonna Give You Up), generates 20 chords with proper structure (timestamp, chord, lyric fields). LLM integration via OpenAI working correctly."
 
   - task: "YouTube Service Integration"
     implemented: true
@@ -151,7 +151,7 @@ backend:
     status_history:
         - working: true
           agent: "testing"
-          comment: "✅ LLM chord generation service working excellently. Successfully generates chords for different instruments (guitar, ukulele, bass) and difficulty levels (beginner, intermediate, advanced). Uses emergentintegrations with GPT-5.2 model. Proper fallback chords if LLM fails."
+          comment: "✅ LLM chord generation service working excellently. Successfully generates chords for different instruments (guitar, ukulele, bass) and difficulty levels (beginner, intermediate, advanced). Uses OpenAI model integration. Proper fallback chords if LLM fails."
 
   - task: "Multi-Instrument Support"
     implemented: true

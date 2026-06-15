@@ -41,7 +41,7 @@
       "typedRoutes": true
     },
     "extra": {
-      "EXPO_PUBLIC_BACKEND_URL": "https://3e0d7df9-53d7-4b1e-8494-4088148a9a2c.preview.emergentagent.com"
+      "EXPO_PUBLIC_BACKEND_URL": "http://localhost:8001"
     }
   }
 }

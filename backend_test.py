@@ -4,14 +4,15 @@ Backend API Testing for Music Cover Learning API
 Tests all endpoints according to the review request specifications
 """
 
+import os
 import requests
 import json
 import time
 import sys
 from typing import Dict, Any
 
-# Backend URL from frontend environment
-BACKEND_URL = "https://3e0d7df9-53d7-4b1e-8494-4088148a9a2c.preview.emergentagent.com"
+# Backend URL from environment or localhost
+BACKEND_URL = os.getenv("BACKEND_URL", "http://localhost:8001")
 API_BASE = f"{BACKEND_URL}/api"
 
 class BackendTester:

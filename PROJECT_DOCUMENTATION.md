@@ -65,7 +65,7 @@ frontend/
 **Backend:**
 - FastAPI - Modern Python web framework
 - MongoDB - Database for favorites
-- emergentintegrations - LLM integration (GPT-5.2)
+- OpenAI - LLM integration via OpenAI API
 - YouTube oEmbed API - Video metadata extraction
 
 **Frontend:**
@@ -85,7 +85,7 @@ frontend/
 ## 🔑 Features Implementation
 
 ### AI Chord Generation
-- Uses GPT-5.2 via Emergent LLM key
+- Uses OpenAI via OPENAI_API_KEY
 - Adapts chords based on instrument tuning and physical constraints
 - Adjusts complexity based on difficulty level
 - Includes lyrics/section markers with timestamps
