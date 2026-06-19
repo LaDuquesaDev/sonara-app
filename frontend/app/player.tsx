@@ -15,11 +15,8 @@ import { Audio } from 'expo-av';
 import { useStore } from '../src/store/useStore';
 import { Fretboard } from '../src/components/Fretboard';
 import { StrummingPattern } from '../src/components/StrummingPattern';
-import { api } from '../src/services/api';
+import { api, API_URL } from '../src/services/api';
 import { Instrument } from '../src/types';
-import Constants from 'expo-constants';
-
-const API_URL = process.env.EXPO_PUBLIC_BACKEND_URL || 'http://localhost:8001';
 
 export default function PlayerScreen() {
   const { currentSong, addFavorite } = useStore();
@@ -28,6 +25,7 @@ export default function PlayerScreen() {
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [loading, setLoading] = useState(true);
+  const [loadingMessage, setLoadingMessage] = useState('Downloading audio...');
   const [isSaved, setIsSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const positionInterval = useRef<NodeJS.Timeout | null>(null);
@@ -53,11 +51,14 @@ export default function PlayerScreen() {
   const loadAudio = async () => {
     try {
       setLoading(true);
+      setLoadingMessage('Downloading audio...');
+
       await Audio.setAudioModeAsync({
         playsInSilentModeIOS: true,
         staysActiveInBackground: false,
       });
 
+      // This call blocks until the backend downloads the full audio file (~5-15s)
       const response = await fetch(`${API_URL}/api/audio/stream`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -67,7 +68,9 @@ export default function PlayerScreen() {
       if (!response.ok) throw new Error('Failed to get audio stream');
 
       const data = await response.json();
-      
+
+      setLoadingMessage('Preparing player...');
+
       const { sound: newSound } = await Audio.Sound.createAsync(
         { uri: data.audio_url },
         { shouldPlay: false },
@@ -202,7 +205,7 @@ export default function PlayerScreen() {
             )}
           </TouchableOpacity>
           <Text style={styles.controlHint}>
-            {loading ? 'Loading audio...' : playing ? 'Playing - Follow along!' : 'Tap to start learning'}
+            {loading ? loadingMessage : playing ? 'Playing - Follow along!' : 'Tap to start learning'}
           </Text>
         </View>
 
