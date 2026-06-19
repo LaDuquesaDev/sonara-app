@@ -20,11 +20,20 @@ import { Instrument, Difficulty } from '../src/types';
 import { api } from '../src/services/api';
 import { useStore } from '../src/store/useStore';
 
+const BG = '#0D0D14';
+const SURFACE = '#181828';
+const SURFACE2 = '#21213A';
+const BORDER = '#2A2A42';
+const LIME = '#C8FF00';
+const PINK = '#FF2080';
+const WHITE = '#FFFFFF';
+const MUTED = '#7070A0';
+
 export default function HomeScreen() {
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [instrument, setInstrument] = useState<Instrument>('guitar');
   const [difficulty, setDifficulty] = useState<Difficulty>('beginner');
-  
+
   const { setCurrentSong, isLoading, setLoading, setError } = useStore();
 
   const handleGenerateChords = async () => {
@@ -41,7 +50,6 @@ export default function HomeScreen() {
       setCurrentSong(songData);
       router.push('/player');
     } catch (error: any) {
-      console.error('Error generating chords:', error);
       Alert.alert(
         'Error',
         error.message || 'Failed to generate chords. Please check the URL and try again.'
@@ -50,10 +58,6 @@ export default function HomeScreen() {
     } finally {
       setLoading(false);
     }
-  };
-
-  const navigateToFavorites = () => {
-    router.push('/favorites');
   };
 
   return (
@@ -70,33 +74,32 @@ export default function HomeScreen() {
           {/* Header */}
           <View style={styles.header}>
             <View>
-              <Text style={styles.title}>Music Covers</Text>
+              <Text style={styles.titleWhite}>Music</Text>
+              <Text style={styles.titleLime}>Covers</Text>
               <Text style={styles.subtitle}>Learn your favorite songs</Text>
             </View>
             <TouchableOpacity
               style={styles.favoritesButton}
-              onPress={navigateToFavorites}
+              onPress={() => router.push('/favorites')}
+              activeOpacity={0.8}
             >
-              <Ionicons name="heart" size={24} color="#6366f1" />
+              <Ionicons name="heart" size={22} color={WHITE} />
             </TouchableOpacity>
           </View>
 
-          {/* Main Card */}
+          {/* Card */}
           <View style={styles.card}>
-            {/* YouTube URL Input */}
-            <View style={styles.inputContainer}>
+            {/* YouTube URL */}
+            <View style={styles.section}>
               <Text style={styles.label}>YouTube URL</Text>
               <View style={styles.inputWrapper}>
-                <Ionicons
-                  name="logo-youtube"
-                  size={24}
-                  color="#ef4444"
-                  style={styles.inputIcon}
-                />
+                <View style={styles.ytIcon}>
+                  <Ionicons name="logo-youtube" size={20} color={WHITE} />
+                </View>
                 <TextInput
                   style={styles.input}
-                  placeholder="https://www.youtube.com/watch?v=..."
-                  placeholderTextColor="#9ca3af"
+                  placeholder="youtube.com/watch?..."
+                  placeholderTextColor={MUTED}
                   value={youtubeUrl}
                   onChangeText={setYoutubeUrl}
                   autoCapitalize="none"
@@ -114,45 +117,20 @@ export default function HomeScreen() {
 
             {/* Generate Button */}
             <TouchableOpacity
-              style={[
-                styles.generateButton,
-                isLoading && styles.generateButtonDisabled,
-              ]}
+              style={[styles.generateButton, isLoading && styles.generateButtonDisabled]}
               onPress={handleGenerateChords}
               disabled={isLoading}
-              activeOpacity={0.8}
+              activeOpacity={0.85}
             >
               {isLoading ? (
-                <ActivityIndicator color="#fff" size="small" />
+                <ActivityIndicator color={BG} size="small" />
               ) : (
                 <>
-                  <Ionicons name="musical-notes" size={20} color="#fff" />
+                  <Ionicons name="musical-note" size={18} color={BG} />
                   <Text style={styles.generateButtonText}>Generate Chords</Text>
                 </>
               )}
             </TouchableOpacity>
-          </View>
-
-          {/* Info Section */}
-          <View style={styles.infoSection}>
-            <View style={styles.infoItem}>
-              <View style={styles.infoIconContainer}>
-                <Ionicons name="search" size={20} color="#6366f1" />
-              </View>
-              <Text style={styles.infoText}>Paste any YouTube song link</Text>
-            </View>
-            <View style={styles.infoItem}>
-              <View style={styles.infoIconContainer}>
-                <Ionicons name="musical-note" size={20} color="#6366f1" />
-              </View>
-              <Text style={styles.infoText}>Get chords for your instrument</Text>
-            </View>
-            <View style={styles.infoItem}>
-              <View style={styles.infoIconContainer}>
-                <Ionicons name="play" size={20} color="#6366f1" />
-              </View>
-              <Text style={styles.infoText}>Play along with synchronized chords</Text>
-            </View>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -163,122 +141,114 @@ export default function HomeScreen() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#f3f4f6',
+    backgroundColor: BG,
   },
   container: {
     flex: 1,
   },
   scrollContent: {
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 32,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 24,
+    alignItems: 'flex-start',
+    marginBottom: 28,
   },
-  title: {
-    fontSize: 32,
-    fontWeight: '700',
-    color: '#1f2937',
+  titleWhite: {
+    fontFamily: 'Unbounded_800ExtraBold',
+    fontSize: 34,
+    color: WHITE,
+    lineHeight: 40,
+  },
+  titleLime: {
+    fontFamily: 'Unbounded_800ExtraBold',
+    fontSize: 34,
+    color: LIME,
+    lineHeight: 40,
   },
   subtitle: {
-    fontSize: 16,
-    color: '#6b7280',
-    marginTop: 4,
+    fontFamily: 'Unbounded_400Regular',
+    fontSize: 12,
+    color: MUTED,
+    marginTop: 8,
+    letterSpacing: 0.2,
   },
   favoritesButton: {
     width: 48,
     height: 48,
     borderRadius: 24,
-    backgroundColor: '#fff',
+    backgroundColor: PINK,
     justifyContent: 'center',
     alignItems: 'center',
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.1,
-    shadowRadius: 8,
-    elevation: 3,
+    marginTop: 4,
   },
   card: {
-    backgroundColor: '#fff',
+    backgroundColor: SURFACE,
     borderRadius: 20,
-    padding: 24,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.1,
-    shadowRadius: 12,
-    elevation: 5,
+    padding: 20,
+    borderWidth: 1,
+    borderColor: BORDER,
   },
-  inputContainer: {
+  section: {
     marginBottom: 24,
   },
   label: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#1f2937',
-    marginBottom: 12,
+    fontFamily: 'Unbounded_700Bold',
+    fontSize: 10,
+    color: MUTED,
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+    marginBottom: 10,
   },
   inputWrapper: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f9fafb',
+    backgroundColor: SURFACE2,
     borderRadius: 12,
-    borderWidth: 2,
-    borderColor: '#e5e7eb',
-    paddingHorizontal: 16,
+    borderWidth: 1,
+    borderColor: BORDER,
+    paddingHorizontal: 14,
+    height: 52,
   },
-  inputIcon: {
+  ytIcon: {
+    width: 32,
+    height: 32,
+    borderRadius: 8,
+    backgroundColor: '#FF0000',
+    justifyContent: 'center',
+    alignItems: 'center',
     marginRight: 12,
   },
   input: {
     flex: 1,
-    height: 50,
-    fontSize: 16,
-    color: '#1f2937',
+    fontFamily: 'Unbounded_400Regular',
+    fontSize: 12,
+    color: WHITE,
   },
   generateButton: {
-    backgroundColor: '#6366f1',
-    borderRadius: 12,
+    backgroundColor: LIME,
+    borderRadius: 14,
     height: 56,
     flexDirection: 'row',
     justifyContent: 'center',
     alignItems: 'center',
     gap: 8,
-    shadowColor: '#6366f1',
+    marginTop: 4,
+    shadowColor: LIME,
     shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 8,
-    elevation: 4,
+    shadowOpacity: 0.35,
+    shadowRadius: 12,
+    elevation: 6,
   },
   generateButtonDisabled: {
     opacity: 0.6,
   },
   generateButtonText: {
-    fontSize: 18,
-    fontWeight: '700',
-    color: '#fff',
-  },
-  infoSection: {
-    marginTop: 32,
-    gap: 16,
-  },
-  infoItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12,
-  },
-  infoIconContainer: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    backgroundColor: '#ede9fe',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-  infoText: {
-    flex: 1,
+    fontFamily: 'Unbounded_700Bold',
     fontSize: 15,
-    color: '#4b5563',
+    color: BG,
   },
 });

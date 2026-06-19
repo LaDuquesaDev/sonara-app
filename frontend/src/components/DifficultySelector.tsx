@@ -2,45 +2,46 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Difficulty } from '../types';
 
+const SURFACE2 = '#21213A';
+const BORDER = '#2A2A42';
+const PINK = '#FF2080';
+const WHITE = '#FFFFFF';
+const MUTED = '#7070A0';
+
 interface Props {
   selected: Difficulty;
   onSelect: (difficulty: Difficulty) => void;
 }
 
-const difficulties: { value: Difficulty; label: string; color: string }[] = [
-  { value: 'beginner', label: 'Beginner', color: '#10b981' },
-  { value: 'intermediate', label: 'Intermediate', color: '#f59e0b' },
-  { value: 'advanced', label: 'Advanced', color: '#ef4444' },
+const difficulties: { value: Difficulty; label: string; activeColor: string }[] = [
+  { value: 'beginner', label: 'Beginner', activeColor: PINK },
+  { value: 'intermediate', label: 'Intermediate', activeColor: '#FF9500' },
+  { value: 'advanced', label: 'Advanced', activeColor: '#00F0C8' },
 ];
 
 export const DifficultySelector: React.FC<Props> = ({ selected, onSelect }) => {
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>Select Difficulty</Text>
+      <Text style={styles.label}>Difficulty</Text>
       <View style={styles.options}>
-        {difficulties.map((difficulty) => (
-          <TouchableOpacity
-            key={difficulty.value}
-            style={[
-              styles.option,
-              selected === difficulty.value && {
-                backgroundColor: difficulty.color,
-                borderColor: difficulty.color,
-              },
-            ]}
-            onPress={() => onSelect(difficulty.value)}
-            activeOpacity={0.7}
-          >
-            <Text
+        {difficulties.map((item) => {
+          const isSelected = selected === item.value;
+          return (
+            <TouchableOpacity
+              key={item.value}
               style={[
-                styles.optionText,
-                selected === difficulty.value && styles.optionTextSelected,
+                styles.option,
+                isSelected && { backgroundColor: item.activeColor, borderColor: item.activeColor },
               ]}
+              onPress={() => onSelect(item.value)}
+              activeOpacity={0.75}
             >
-              {difficulty.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
+              <Text style={[styles.optionText, isSelected && styles.optionTextSelected]}>
+                {item.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
     </View>
   );
@@ -51,31 +52,32 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   label: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#1f2937',
-    marginBottom: 12,
+    fontFamily: 'Unbounded_700Bold',
+    fontSize: 10,
+    color: MUTED,
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+    marginBottom: 10,
   },
   options: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
   },
   option: {
     flex: 1,
-    backgroundColor: '#f3f4f6',
+    backgroundColor: SURFACE2,
     borderRadius: 12,
-    padding: 14,
+    paddingVertical: 13,
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
+    borderWidth: 1,
+    borderColor: BORDER,
   },
   optionText: {
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#4b5563',
+    fontFamily: 'Unbounded_600SemiBold',
+    fontSize: 11,
+    color: MUTED,
   },
   optionTextSelected: {
-    color: '#fff',
+    color: '#0D0D14',
   },
 });

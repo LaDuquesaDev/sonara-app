@@ -3,6 +3,14 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Instrument } from '../types';
 
+const SURFACE = '#181828';
+const SURFACE2 = '#21213A';
+const BORDER = '#2A2A42';
+const LIME = '#C8FF00';
+const WHITE = '#FFFFFF';
+const MUTED = '#7070A0';
+const BG = '#0D0D14';
+
 interface Props {
   selected: Instrument;
   onSelect: (instrument: Instrument) => void;
@@ -17,33 +25,28 @@ const instruments: { value: Instrument; label: string; icon: keyof typeof Ionico
 export const InstrumentSelector: React.FC<Props> = ({ selected, onSelect }) => {
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>Select Instrument</Text>
+      <Text style={styles.label}>Instrument</Text>
       <View style={styles.options}>
-        {instruments.map((instrument) => (
-          <TouchableOpacity
-            key={instrument.value}
-            style={[
-              styles.option,
-              selected === instrument.value && styles.optionSelected,
-            ]}
-            onPress={() => onSelect(instrument.value)}
-            activeOpacity={0.7}
-          >
-            <Ionicons
-              name={instrument.icon}
-              size={32}
-              color={selected === instrument.value ? '#fff' : '#6366f1'}
-            />
-            <Text
-              style={[
-                styles.optionText,
-                selected === instrument.value && styles.optionTextSelected,
-              ]}
+        {instruments.map((item) => {
+          const isSelected = selected === item.value;
+          return (
+            <TouchableOpacity
+              key={item.value}
+              style={[styles.option, isSelected && styles.optionSelected]}
+              onPress={() => onSelect(item.value)}
+              activeOpacity={0.75}
             >
-              {instrument.label}
-            </Text>
-          </TouchableOpacity>
-        ))}
+              <Ionicons
+                name={item.icon}
+                size={26}
+                color={isSelected ? BG : MUTED}
+              />
+              <Text style={[styles.optionText, isSelected && styles.optionTextSelected]}>
+                {item.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
     </View>
   );
@@ -54,36 +57,37 @@ const styles = StyleSheet.create({
     marginBottom: 24,
   },
   label: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#1f2937',
-    marginBottom: 12,
+    fontFamily: 'Unbounded_700Bold',
+    fontSize: 10,
+    color: MUTED,
+    letterSpacing: 1.5,
+    textTransform: 'uppercase',
+    marginBottom: 10,
   },
   options: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
-    gap: 12,
+    gap: 10,
   },
   option: {
     flex: 1,
-    backgroundColor: '#f3f4f6',
+    backgroundColor: SURFACE2,
     borderRadius: 12,
-    padding: 16,
+    paddingVertical: 14,
     alignItems: 'center',
-    borderWidth: 2,
-    borderColor: 'transparent',
+    borderWidth: 1,
+    borderColor: BORDER,
+    gap: 6,
   },
   optionSelected: {
-    backgroundColor: '#6366f1',
-    borderColor: '#4f46e5',
+    backgroundColor: LIME,
+    borderColor: LIME,
   },
   optionText: {
-    marginTop: 8,
-    fontSize: 14,
-    fontWeight: '600',
-    color: '#6366f1',
+    fontFamily: 'Unbounded_600SemiBold',
+    fontSize: 11,
+    color: MUTED,
   },
   optionTextSelected: {
-    color: '#fff',
+    color: BG,
   },
 });
