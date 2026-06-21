@@ -2,15 +2,14 @@ from typing import List, Dict
 import os
 import json
 import asyncio
-import openai
+from openai import OpenAI
 
 class ChordService:
     """Service to generate and adapt chords using LLM"""
-    
+
     def __init__(self):
         self.api_key = os.getenv("OPENAI_API_KEY")
-        if self.api_key:
-            openai.api_key = self.api_key
+        self.client = OpenAI(api_key=self.api_key) if self.api_key else None
         
     async def generate_chords(
         self,
@@ -74,12 +73,12 @@ Return as JSON array with this EXACT structure:
 CRITICAL: Every chord MUST have a "fingering" array with exactly {inst_info['strings']} numbers.
 Return ONLY the JSON array, nothing else."""
 
-        if not self.api_key:
+        if not self.client:
             return self._get_fallback_chords(difficulty, instrument)
 
         try:
             response = await asyncio.to_thread(
-                openai.ChatCompletion.create,
+                self.client.chat.completions.create,
                 model="gpt-4o-mini",
                 messages=[
                     {"role": "system", "content": system_message},
@@ -92,12 +91,7 @@ Return ONLY the JSON array, nothing else."""
 
             raw_response = ""
             if response and response.choices:
-                first_choice = response.choices[0]
-                message = getattr(first_choice, "message", None) or first_choice.get("message", {})
-                if isinstance(message, dict):
-                    raw_response = message.get("content", "")
-                else:
-                    raw_response = getattr(message, "content", "") or ""
+                raw_response = response.choices[0].message.content or ""
 
             clean_response = raw_response.strip()
             if clean_response.startswith("```"):
