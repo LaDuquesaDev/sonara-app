@@ -1,6 +1,11 @@
+from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from dotenv import load_dotenv
+from slowapi import _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.middleware import SlowAPIMiddleware
+import asyncio
 import os
 
 # Load environment variables
@@ -8,8 +13,32 @@ load_dotenv()
 
 # Import routes
 from routes import chords, favorites, audio
+from rate_limiter import limiter
 
-app = FastAPI(title="Music Cover Learning API")
+AUDIO_CLEANUP_INTERVAL_SECONDS = int(os.getenv("AUDIO_CLEANUP_INTERVAL_SECONDS", str(6 * 3600)))
+
+
+async def _periodic_audio_cleanup():
+    while True:
+        try:
+            await asyncio.to_thread(audio.cleanup_old_audio)
+        except Exception as e:
+            print(f"Audio cleanup failed: {e}")
+        await asyncio.sleep(AUDIO_CLEANUP_INTERVAL_SECONDS)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    task = asyncio.create_task(_periodic_audio_cleanup())
+    yield
+    task.cancel()
+
+
+app = FastAPI(title="Music Cover Learning API", lifespan=lifespan)
+
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+app.add_middleware(SlowAPIMiddleware)
 
 # CORS middleware
 app.add_middleware(
