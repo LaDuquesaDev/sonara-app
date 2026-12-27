@@ -1,14 +1,15 @@
 # Music Covers - Learn Songs on Your Instrument
 
-A mobile application built with React Native + Expo that helps users learn to play their favorite songs by providing AI-generated chord progressions adapted to their instrument and skill level.
+A mobile application built with React Native + Expo that helps users learn to play their favorite songs by detecting chord progressions from the song's audio, adapted to their instrument and skill level.
 
 ## 🎸 Features
 
 - **YouTube Integration**: Paste any YouTube song link to get started
 - **Multi-Instrument Support**: Guitar, Ukulele, and Bass
 - **Difficulty Levels**: Beginner, Intermediate, and Advanced chord adaptations
-- **AI-Powered Chords**: Uses GPT-5.2 to generate accurate chord progressions
-- **Real-Time Sync**: Chords highlight and scroll as the song plays
+- **Chord Detection**: Estimates the chord progression from the song's audio
+- **Real-Time Sync**: The current chord and its fingering follow the video playback
+- **Fretboard Diagrams**: Shows where to place each finger, including barre chords
 - **Favorites System**: Save songs to practice later
 - **Clean, Modern UI**: Minimalist design with smooth animations
 
@@ -22,10 +23,14 @@ backend/
 │   └── favorite.py          # MongoDB data models
 ├── services/
 │   ├── youtube_service.py   # YouTube metadata extraction
-│   └── chord_service.py     # LLM-powered chord generation
-└── routes/
-    ├── chords.py            # Chord generation endpoints
-    └── favorites.py         # Favorites CRUD endpoints
+│   ├── chord_service.py     # Chords for a song, cached in MongoDB
+│   ├── chord_detector.py    # Audio analysis: chords and their timing
+│   └── fingerings.py        # Finger positions per instrument
+├── routes/
+│   ├── audio.py             # YouTube audio download and streaming
+│   ├── chords.py            # Chord generation endpoints
+│   └── favorites.py         # Favorites CRUD endpoints
+└── tests/                   # Detector and fingering tests (pytest)
 ```
 
 ### Frontend (React Native + Expo)
@@ -54,6 +59,15 @@ frontend/
     "difficulty": "beginner|intermediate|advanced"
   }
   ```
+  Limited to 10 requests per minute. Errors: `400` invalid URL, `403` restricted video,
+  `404` unavailable video, `422` live stream, video over 15 minutes or no chords detected,
+  `502` YouTube download failed.
+
+### Audio
+- `POST /api/audio/stream` - Download a video's audio and return its URL
+- `GET /api/audio/file/{video_id}` - Serve the downloaded audio
+
+The app no longer calls these endpoints: playback uses the embedded YouTube player.
 
 ### Favorites
 - `POST /api/favorites` - Save a song to favorites
@@ -64,8 +78,9 @@ frontend/
 
 **Backend:**
 - FastAPI - Modern Python web framework
-- MongoDB - Database for favorites
-- OpenAI - LLM integration via OpenAI API
+- MongoDB - Favorites, audio metadata and chord cache
+- NumPy + ffmpeg - Audio analysis for chord detection
+- yt-dlp + Deno - YouTube audio download (Deno is installed by pip)
 - YouTube oEmbed API - Video metadata extraction
 
 **Frontend:**
@@ -73,28 +88,36 @@ frontend/
 - Expo - Development platform
 - Zustand - State management
 - React Navigation - Navigation
-- WebView - YouTube player integration
+- react-native-youtube-iframe + WebView - Embedded YouTube player
 
-## 🎨 Key Components
+## 💻 Running the Backend
 
-1. **InstrumentSelector** - Visual instrument selection (Guitar/Ukulele/Bass)
-2. **DifficultySelector** - Difficulty level chooser
-3. **ChordDisplay** - Scrolling chord viewer with real-time highlighting
-4. **YouTubePlayer** - Embedded YouTube player via WebView
+Requires Python 3.10+, ffmpeg and a running MongoDB.
+
+```
+cd backend
+python3.12 -m venv venv
+venv/bin/pip install -r requirements.txt
+cp .env.example .env
+venv/bin/python -m uvicorn server:app --port 8001
+```
 
 ## 🔑 Features Implementation
 
-### AI Chord Generation
-- Uses OpenAI via OPENAI_API_KEY
-- Adapts chords based on instrument tuning and physical constraints
-- Adjusts complexity based on difficulty level
-- Includes lyrics/section markers with timestamps
+### Chord Detection
+1. yt-dlp downloads the song's audio (videos up to 15 minutes)
+2. The audio is reduced to the energy of each of the 12 notes over time, plus the bass
+3. Each moment is compared with major, minor and seventh chords, favouring the song's key
+4. A smoothing pass (Viterbi) turns this into chords with start times
+
+- Beginner keeps only the clearest changes, Intermediate shows all of them, Advanced adds seventh chords
+- Results are cached in MongoDB (`chord_cache`); bump `DETECTOR_VERSION` in `chord_service.py` when the detector changes
+- If detection fails, the API returns an error instead of made-up chords
+- Results are an estimate: chords that share most notes (such as Fmaj7 and Am) can be confused
 
 ### Chord Synchronization
-- Simulated timing based on chord timestamps
-- Auto-scrolling to current chord
-- Visual highlighting with animations
-- Smooth transitions between chords
+- The player reads the YouTube playback position every 250 ms and shows the matching chord
+- `useLocalHTML` is required: in react-native-youtube-iframe 2.4.1 the hosted page ignores play/pause commands
 
 ### Favorites System
 - MongoDB persistence
@@ -114,7 +137,7 @@ frontend/
 2. **Player Screen**:
    - YouTube video player
    - Song metadata
-   - Synchronized chord display
+   - Synchronized chord and fretboard diagram
    - Save to favorites button
 
 3. **Favorites Screen**:
@@ -125,18 +148,16 @@ frontend/
 
 ## 🧪 Testing
 
-Backend has been fully tested:
-- ✅ Health check endpoint
-- ✅ Chord generation with valid URLs
-- ✅ Multi-instrument support
-- ✅ Multi-difficulty support
-- ✅ Invalid URL handling
-- ✅ Favorites CRUD operations
-- ✅ MongoDB integration
+```
+cd backend
+venv/bin/python -m pytest
+```
+
+Covers chord detection on synthesized progressions, handling of silent or invalid audio,
+and that every guitar, ukulele and bass fingering plays the right notes.
 
 ## 🌟 Future Enhancements
 
-- Add chord diagrams/fingering charts
 - Offline mode with cached songs
 - Custom chord editing
 - Tempo/key transposition
@@ -147,8 +168,8 @@ Backend has been fully tested:
 ## 📝 Notes
 
 - Uses YouTube oEmbed API (no key required) for video metadata
-- LLM fallback chords provided if API fails
+- Downloading audio from YouTube is against its Terms of Service and may be blocked on cloud
+  servers; review this (or use a licensed chord source) before publishing the app
 - Cross-platform compatible (iOS, Android, Web)
 - Clean architecture with separation of concerns
 - TypeScript for type safety
-- Production-ready code structure

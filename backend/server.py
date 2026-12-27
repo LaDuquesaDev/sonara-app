@@ -17,11 +17,18 @@ from rate_limiter import limiter
 
 AUDIO_CLEANUP_INTERVAL_SECONDS = int(os.getenv("AUDIO_CLEANUP_INTERVAL_SECONDS", str(6 * 3600)))
 
+# Comma-separated list of allowed origins, e.g. "https://app.sonara.com,https://sonara.com"
+CORS_ORIGINS = [
+    origin.strip()
+    for origin in os.getenv("CORS_ORIGINS", "http://localhost:8081,http://localhost:19006").split(",")
+    if origin.strip()
+]
+
 
 async def _periodic_audio_cleanup():
     while True:
         try:
-            await asyncio.to_thread(audio.cleanup_old_audio)
+            await audio.cleanup_old_audio()
         except Exception as e:
             print(f"Audio cleanup failed: {e}")
         await asyncio.sleep(AUDIO_CLEANUP_INTERVAL_SECONDS)
@@ -43,7 +50,7 @@ app.add_middleware(SlowAPIMiddleware)
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],

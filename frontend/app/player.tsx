@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -7,14 +7,15 @@ import {
   Alert,
   ActivityIndicator,
   ScrollView,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
-import { Audio } from 'expo-av';
+import YoutubePlayer, { PLAYER_STATES, YoutubeIframeRef } from 'react-native-youtube-iframe';
 import { useStore } from '../src/store/useStore';
 import { Fretboard } from '../src/components/Fretboard';
-import { api, API_URL } from '../src/services/api';
+import { api } from '../src/services/api';
 import { Instrument } from '../src/types';
 
 const BG = '#0D0D14';
@@ -25,90 +26,76 @@ const PINK = '#FF2080';
 const WHITE = '#FFFFFF';
 const MUTED = '#7070A0';
 
+const POSITION_POLL_MS = 250;
+// YouTube identifies embedding apps by referrer: https://<bundle id>.
+const EMBED_ORIGIN = 'https://com.musiccovers.app';
+
 export default function PlayerScreen() {
   const { currentSong, addFavorite } = useStore();
-  const [sound, setSound] = useState<Audio.Sound | null>(null);
+  const { width: windowWidth } = useWindowDimensions();
+  const playerRef = useRef<YoutubeIframeRef>(null);
+  const [shouldPlay, setShouldPlay] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [loading, setLoading] = useState(true);
-  const [loadingMessage, setLoadingMessage] = useState('Downloading audio...');
+  const [playerError, setPlayerError] = useState<string | null>(null);
   const [isSaved, setIsSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
     if (!currentSong) {
       router.replace('/');
-      return;
     }
-    loadAudio();
-    return () => {
-      if (sound) sound.unloadAsync();
-    };
   }, [currentSong]);
 
-  const loadAudio = async () => {
-    if (!currentSong) return;
-    try {
-      setLoading(true);
-      setLoadingMessage('Downloading audio...');
+  // The YouTube player has no progress event, so poll it to keep chords in sync.
+  useEffect(() => {
+    if (!playing) return;
+    const interval = setInterval(async () => {
+      const time = await playerRef.current?.getCurrentTime();
+      if (typeof time === 'number') setCurrentTime(time);
+    }, POSITION_POLL_MS);
+    return () => clearInterval(interval);
+  }, [playing]);
 
-      await Audio.setAudioModeAsync({
-        playsInSilentModeIOS: true,
-        staysActiveInBackground: false,
-      });
+  const handlePlayerReady = async () => {
+    setLoading(false);
+    const total = await playerRef.current?.getDuration();
+    if (total) setDuration(total);
+  };
 
-      const response = await fetch(`${API_URL}/api/audio/stream`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ video_id: currentSong.video_id }),
-      });
-
-      if (!response.ok) throw new Error('Failed to get audio stream');
-
-      const data = await response.json();
-      setLoadingMessage('Preparing player...');
-
-      const { sound: newSound } = await Audio.Sound.createAsync(
-        { uri: data.audio_url },
-        { shouldPlay: false },
-        (status: any) => {
-          if (status.isLoaded) {
-            if (status.isPlaying) {
-              setPlaying(true);
-              setCurrentTime(status.positionMillis / 1000);
-            } else {
-              setPlaying(false);
-            }
-            if (status.didJustFinish) {
-              setPlaying(false);
-              setCurrentTime(0);
-              newSound.setPositionAsync(0);
-            }
-          }
-        }
-      );
-
-      setSound(newSound);
-      setDuration(data.duration || 0);
-      setLoading(false);
-    } catch (error) {
-      Alert.alert('Error', 'Failed to load audio. Please try again.');
-      setLoading(false);
+  const handlePlayerState = async (state: PLAYER_STATES) => {
+    if (state === PLAYER_STATES.PLAYING) {
+      setShouldPlay(true);
+      setPlaying(true);
+      const total = await playerRef.current?.getDuration();
+      if (total) setDuration(total);
+    } else if (state === PLAYER_STATES.PAUSED) {
+      setShouldPlay(false);
+      setPlaying(false);
+    } else if (state === PLAYER_STATES.ENDED) {
+      setShouldPlay(false);
+      setPlaying(false);
+      setCurrentTime(0);
     }
   };
 
-  const togglePlayPause = async () => {
-    if (!sound || loading) return;
-    try {
-      if (playing) {
-        await sound.pauseAsync();
-      } else {
-        await sound.playAsync();
-      }
-    } catch (error) {
-      // ignore
-    }
+  const handlePlayerError = (error: string) => {
+    console.warn(`YouTube player error for ${currentSong?.video_id}: ${error}`);
+    setShouldPlay(false);
+    setPlaying(false);
+    setLoading(false);
+    setPlayerError(
+      error === 'embed_not_allowed'
+        ? "This video can't be played outside YouTube"
+        : 'Failed to load video'
+    );
+  };
+
+  const togglePlayPause = () => {
+    if (loading || playerError) return;
+    setShouldPlay((prev) => !prev);
   };
 
   const handleSaveToFavorites = async () => {
@@ -145,6 +132,10 @@ export default function PlayerScreen() {
     const secs = Math.floor(seconds % 60);
     return `${mins}:${secs.toString().padStart(2, '0')}`;
   };
+
+  // YouTube requires the player to be visible and at least 200x200.
+  const videoWidth = windowWidth - 32;
+  const videoHeight = Math.max(200, Math.round((videoWidth * 9) / 16));
 
   const progressPercent = duration > 0 ? (currentTime / duration) * 100 : 0;
 
@@ -189,6 +180,25 @@ export default function PlayerScreen() {
           </TouchableOpacity>
         </View>
 
+        {/* YouTube player */}
+        <View style={styles.videoCard}>
+          <YoutubePlayer
+            key={currentSong.video_id}
+            ref={playerRef}
+            width={videoWidth}
+            height={videoHeight}
+            videoId={currentSong.video_id}
+            play={shouldPlay}
+            // The library's hosted page ignores the play/pause messages v2.4.1 sends;
+            // its bundled HTML handles them.
+            useLocalHTML
+            baseUrlOverride={EMBED_ORIGIN}
+            onReady={handlePlayerReady}
+            onChangeState={handlePlayerState}
+            onError={handlePlayerError}
+          />
+        </View>
+
         {/* Progress Card */}
         <View style={styles.progressCard}>
           <View style={styles.progressRow}>
@@ -210,7 +220,7 @@ export default function PlayerScreen() {
             <TouchableOpacity
               style={styles.chordCircle}
               onPress={togglePlayPause}
-              disabled={loading}
+              disabled={loading || !!playerError}
               activeOpacity={0.85}
             >
               {loading ? (
@@ -223,7 +233,7 @@ export default function PlayerScreen() {
             </TouchableOpacity>
           </View>
           <Text style={styles.playHint}>
-            {loading ? loadingMessage : playing ? 'Follow along ↓' : 'Tap chord to play'}
+            {playerError ?? (loading ? 'Loading video...' : playing ? 'Follow along ↓' : 'Tap chord to play')}
           </Text>
         </View>
 
@@ -301,6 +311,12 @@ const styles = StyleSheet.create({
     fontSize: 11,
     color: MUTED,
     marginTop: 2,
+  },
+  videoCard: {
+    borderRadius: 14,
+    overflow: 'hidden',
+    backgroundColor: SURFACE,
+    marginBottom: 12,
   },
   progressCard: {
     backgroundColor: SURFACE,

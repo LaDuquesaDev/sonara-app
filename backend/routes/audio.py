@@ -1,7 +1,7 @@
 from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import Response, StreamingResponse
 from pydantic import BaseModel
-from pymongo import MongoClient
+from motor.motor_asyncio import AsyncIOMotorClient
 from datetime import datetime
 from typing import Optional
 import yt_dlp
@@ -18,28 +18,29 @@ TEMP_DIR = "/tmp/sonara_audio"
 os.makedirs(TEMP_DIR, exist_ok=True)
 
 AUDIO_TTL_HOURS = int(os.getenv("AUDIO_TTL_HOURS", "24"))
+MAX_AUDIO_SECONDS = 15 * 60
 
 # Persistent cache: video_id -> {"title": str, "duration": int, "path": str}
-_client = MongoClient(os.getenv("MONGO_URL"))
+_client = AsyncIOMotorClient(os.getenv("MONGO_URL"))
 _audio_cache = _client[os.getenv("DB_NAME", "music_covers")]["audio_cache"]
 
 
-def _get_cached_meta(video_id: str) -> Optional[dict]:
-    doc = _audio_cache.find_one({"_id": video_id})
+async def _get_cached_meta(video_id: str) -> Optional[dict]:
+    doc = await _audio_cache.find_one({"_id": video_id})
     if doc and os.path.exists(doc["path"]):
         return doc
     return None
 
 
-def _save_cached_meta(video_id: str, meta: dict) -> None:
-    _audio_cache.update_one(
+async def _save_cached_meta(video_id: str, meta: dict) -> None:
+    await _audio_cache.update_one(
         {"_id": video_id},
         {"$set": {**meta, "updated_at": datetime.utcnow()}},
         upsert=True,
     )
 
 
-def cleanup_old_audio(max_age_hours: int = AUDIO_TTL_HOURS) -> int:
+async def cleanup_old_audio(max_age_hours: int = AUDIO_TTL_HOURS) -> int:
     """Delete audio files older than max_age_hours and prune their cache docs. Returns files removed."""
     cutoff = time.time() - max_age_hours * 3600
     removed = 0
@@ -51,9 +52,9 @@ def cleanup_old_audio(max_age_hours: int = AUDIO_TTL_HOURS) -> int:
             except OSError:
                 pass
 
-    for doc in _audio_cache.find({}, {"path": 1}):
+    async for doc in _audio_cache.find({}, {"path": 1}):
         if not os.path.exists(doc["path"]):
-            _audio_cache.delete_one({"_id": doc["_id"]})
+            await _audio_cache.delete_one({"_id": doc["_id"]})
 
     return removed
 
@@ -75,26 +76,31 @@ class AudioRestrictedError(Exception):
     """Video requires sign-in, is age-restricted, or is blocked in this region."""
 
 
+class AudioTooLongError(Exception):
+    """Video is a live stream or exceeds MAX_AUDIO_SECONDS."""
+
+
 class AudioDownloadError(Exception):
     """yt-dlp failed to extract or download the audio for another reason."""
 
 
 def _classify_download_error(e: "yt_dlp.utils.DownloadError") -> Exception:
     msg = str(e).lower()
-    if any(s in msg for s in ("private video", "video unavailable", "has been removed", "does not exist")):
+    if any(s in msg for s in ("private video", "video unavailable", "video is unavailable", "has been removed", "does not exist")):
         return AudioUnavailableError(str(e))
     if any(s in msg for s in ("sign in", "age-restricted", "age restricted", "not available in your country", "geo")):
         return AudioRestrictedError(str(e))
     return AudioDownloadError(str(e))
 
 
-def _download_audio(video_id: str) -> dict:
-    """Download audio as m4a to TEMP_DIR. Returns metadata including local path."""
-    # Return from cache if file already exists
-    cached = _get_cached_meta(video_id)
-    if cached:
-        return cached
+def _reject_long_videos(info: dict, *, incomplete: bool = False) -> None:
+    """yt-dlp match_filter: runs before anything is downloaded."""
+    if info.get("is_live") or (info.get("duration") or 0) > MAX_AUDIO_SECONDS:
+        raise AudioTooLongError(info.get("id"))
 
+
+def _download_audio(video_id: str) -> dict:
+    """Download audio as m4a to TEMP_DIR (blocking; run via asyncio.to_thread). Returns metadata, not yet cached in Mongo."""
     video_url = f"https://www.youtube.com/watch?v={video_id}"
     out_tmpl = os.path.join(TEMP_DIR, f"{video_id}.%(ext)s")
 
@@ -104,9 +110,8 @@ def _download_audio(video_id: str) -> dict:
         'outtmpl': out_tmpl,
         'quiet': True,
         'no_warnings': True,
-        # 'android' client avoids YouTube's bot-check ("page needs to be reloaded")
-        # that blocks the default web client on some yt-dlp/YouTube pairings.
-        'extractor_args': {'youtube': {'player_client': ['android']}},
+        'noprogress': True,
+        'match_filter': _reject_long_videos,
         # Convert to m4a if the selected format isn't already m4a
         'postprocessors': [{
             'key': 'FFmpegExtractAudio',
@@ -129,13 +134,35 @@ def _download_audio(video_id: str) -> dict:
     # Prefer .m4a if multiple files exist
     path = next((f for f in matches if f.endswith('.m4a')), matches[0])
 
-    meta = {
+    return {
         "title": info.get("title", "Unknown"),
         "duration": int(info.get("duration", 0)),
         "path": path,
     }
-    _save_cached_meta(video_id, meta)
+
+
+async def get_audio(video_id: str) -> dict:
+    """Return cached audio metadata for a video, downloading it first if needed."""
+    meta = await _get_cached_meta(video_id)
+    if not meta:
+        meta = await asyncio.to_thread(_download_audio, video_id)
+        await _save_cached_meta(video_id, meta)
     return meta
+
+
+def audio_http_error(video_id: str, e: Exception) -> HTTPException:
+    """Map a get_audio failure to the response the client should see."""
+    if isinstance(e, AudioUnavailableError):
+        return HTTPException(status_code=404, detail="Video not available (private, removed, or nonexistent)")
+    if isinstance(e, AudioRestrictedError):
+        return HTTPException(status_code=403, detail="Video is restricted (age, sign-in, or region)")
+    if isinstance(e, AudioTooLongError):
+        return HTTPException(status_code=422, detail="Live streams and videos over 15 minutes are not supported")
+    if isinstance(e, AudioDownloadError):
+        print(f"yt-dlp download error for {video_id}: {e}")
+        return HTTPException(status_code=502, detail="Unable to download audio from source")
+    print(f"Unexpected error downloading audio for {video_id}: {e}")
+    return HTTPException(status_code=500, detail="Audio download failed")
 
 
 @router.post("/stream", response_model=AudioResponse)
@@ -143,7 +170,7 @@ def _download_audio(video_id: str) -> dict:
 async def get_audio_stream(request: Request, body: AudioRequest):
     """Download YouTube audio and return a local file URL the app can stream."""
     try:
-        meta = await asyncio.to_thread(_download_audio, body.video_id)
+        meta = await get_audio(body.video_id)
         host = request.headers.get("host", "localhost:8001")
         file_url = f"http://{host}/api/audio/file/{body.video_id}"
         return AudioResponse(
@@ -151,16 +178,8 @@ async def get_audio_stream(request: Request, body: AudioRequest):
             title=meta["title"],
             duration=meta["duration"],
         )
-    except AudioUnavailableError:
-        raise HTTPException(status_code=404, detail="Video not available (private, removed, or nonexistent)")
-    except AudioRestrictedError:
-        raise HTTPException(status_code=403, detail="Video is restricted (age, sign-in, or region)")
-    except AudioDownloadError as e:
-        print(f"yt-dlp download error for {body.video_id}: {e}")
-        raise HTTPException(status_code=502, detail="Unable to download audio from source")
     except Exception as e:
-        print(f"Unexpected error downloading audio for {body.video_id}: {e}")
-        raise HTTPException(status_code=500, detail="Audio download failed")
+        raise audio_http_error(body.video_id, e) from e
 
 
 def _iter_file(path: str, start: int, end: int, chunk: int = 65536):
@@ -178,7 +197,7 @@ def _iter_file(path: str, start: int, end: int, chunk: int = 65536):
 @router.get("/file/{video_id}")
 async def serve_audio_file(video_id: str, http_request: Request):
     """Serve the m4a file with proper Range request support for iOS AVPlayer."""
-    meta = _get_cached_meta(video_id)
+    meta = await _get_cached_meta(video_id)
     if not meta:
         raise HTTPException(status_code=404, detail="Audio not ready. Call /stream first.")
 
@@ -218,7 +237,7 @@ async def serve_audio_file(video_id: str, http_request: Request):
 @router.head("/file/{video_id}")
 async def serve_audio_file_head(video_id: str):
     """HEAD handler so iOS AVPlayer can read content length before streaming."""
-    meta = _get_cached_meta(video_id)
+    meta = await _get_cached_meta(video_id)
     if not meta:
         raise HTTPException(status_code=404, detail="Audio not ready.")
 

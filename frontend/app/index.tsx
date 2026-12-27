@@ -123,7 +123,10 @@ export default function HomeScreen() {
               activeOpacity={0.85}
             >
               {isLoading ? (
-                <ActivityIndicator color={BG} size="small" />
+                <>
+                  <ActivityIndicator color={BG} size="small" />
+                  <Text style={styles.generateButtonText}>Listening to the song...</Text>
+                </>
               ) : (
                 <>
                   <Ionicons name="musical-note" size={18} color={BG} />

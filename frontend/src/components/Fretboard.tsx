@@ -24,13 +24,12 @@ const FINGER_TEXT_COLORS = ['#0D0D14', '#0D0D14', '#0D0D14', '#0D0D14'];
 
 const FRET_COUNT = 4;
 const FRET_HEIGHT = 52;
+const BOARD_PADDING = 24; // leaves room for the outer strings' finger dots
 
 export const Fretboard: React.FC<Props> = ({ instrument, fingering, chordName }) => {
   const stringCount = instrument === 'guitar' ? 6 : 4;
-  const rawStrings = fingering.slice(0, stringCount);
-
-  // Reverse to display low string (E) on left, high string (e) on right
-  const displayStrings = [...rawStrings].reverse();
+  // Fingering already comes low string first, matching the labels left to right
+  const displayStrings = fingering.slice(0, stringCount);
 
   const stringNamesMap: Record<Instrument, string[]> = {
     guitar: ['E', 'A', 'D', 'G', 'B', 'e'], // low to high
@@ -39,6 +38,14 @@ export const Fretboard: React.FC<Props> = ({ instrument, fingering, chordName })
   };
   const displayNames = stringNamesMap[instrument];
 
+  // Chords further up the neck are drawn from their lowest fret, labelled "5fr"
+  const pressedFrets = displayStrings.filter((fret) => fret > 0);
+  const lowestFret = Math.min(...pressedFrets);
+  const baseFret = Math.max(...pressedFrets) > FRET_COUNT ? lowestFret : 1;
+
+  // With more notes than fingers, the index finger bars the lowest fret
+  const isBarre = pressedFrets.length > FINGER_COLORS.length;
+
   // Assign finger numbers: sort fretted strings by fret ASC, assign 1,2,3,4
   const frettedPositions = displayStrings
     .map((fret, idx) => ({ fret, idx }))
@@ -46,8 +53,10 @@ export const Fretboard: React.FC<Props> = ({ instrument, fingering, chordName })
     .sort((a, b) => a.fret - b.fret);
 
   const fingerMap = new Map<number, number>();
-  frettedPositions.forEach(({ idx }, order) => {
-    fingerMap.set(idx, order); // 0-indexed → maps to FINGER_COLORS[order]
+  let nextFinger = isBarre ? 1 : 0;
+  frettedPositions.forEach(({ fret, idx }) => {
+    // 0-indexed → maps to FINGER_COLORS
+    fingerMap.set(idx, isBarre && fret === lowestFret ? 0 : nextFinger++);
   });
 
   const animValues = useRef(
@@ -67,7 +76,7 @@ export const Fretboard: React.FC<Props> = ({ instrument, fingering, chordName })
   }, [JSON.stringify(fingering)]);
 
   const BOARD_WIDTH = Math.min(width - 40, 340);
-  const STRING_AREA_WIDTH = BOARD_WIDTH - 32; // inner padding
+  const STRING_AREA_WIDTH = BOARD_WIDTH - BOARD_PADDING * 2;
   const stringSpacing = STRING_AREA_WIDTH / (stringCount - 1);
 
   return (
@@ -76,9 +85,9 @@ export const Fretboard: React.FC<Props> = ({ instrument, fingering, chordName })
       <View style={[styles.board, { width: BOARD_WIDTH }]}>
 
         {/* Muted / Open indicators row (above grid) */}
-        <View style={[styles.indicatorRow, { paddingHorizontal: 16 }]}>
+        <View style={styles.indicatorRow}>
           {displayStrings.map((fret, idx) => {
-            const x = idx * stringSpacing;
+            const x = BOARD_PADDING + idx * stringSpacing - 10;
             return (
               <View key={`ind-${idx}`} style={[styles.indicatorCell, { left: x }]}>
                 {fret === -1 && (
@@ -93,10 +102,12 @@ export const Fretboard: React.FC<Props> = ({ instrument, fingering, chordName })
         </View>
 
         {/* Nut */}
-        <View style={styles.nut} />
+        <View style={[styles.nut, baseFret > 1 && styles.nutHidden]} />
 
         {/* Grid area */}
         <View style={[styles.grid, { height: FRET_HEIGHT * FRET_COUNT }]}>
+          {baseFret > 1 && <Text style={styles.baseFret}>{baseFret}fr</Text>}
+
           {/* Horizontal fret lines */}
           {Array.from({ length: FRET_COUNT + 1 }).map((_, i) => (
             <View
@@ -115,7 +126,7 @@ export const Fretboard: React.FC<Props> = ({ instrument, fingering, chordName })
               style={[
                 styles.stringLine,
                 {
-                  left: 16 + idx * stringSpacing,
+                  left: idx * stringSpacing,
                   height: FRET_HEIGHT * FRET_COUNT,
                 },
               ]}
@@ -129,8 +140,8 @@ export const Fretboard: React.FC<Props> = ({ instrument, fingering, chordName })
             if (fingerOrder === undefined) return null;
             const color = FINGER_COLORS[Math.min(fingerOrder, 3)];
             const textColor = FINGER_TEXT_COLORS[Math.min(fingerOrder, 3)];
-            const dotX = 16 + idx * stringSpacing;
-            const dotY = fret * FRET_HEIGHT - FRET_HEIGHT / 2;
+            const dotX = idx * stringSpacing;
+            const dotY = (fret - baseFret + 1) * FRET_HEIGHT - FRET_HEIGHT / 2;
 
             return (
               <Animated.View
@@ -163,11 +174,11 @@ export const Fretboard: React.FC<Props> = ({ instrument, fingering, chordName })
         </View>
 
         {/* String labels at bottom */}
-        <View style={[styles.stringLabelRow, { paddingHorizontal: 16 }]}>
+        <View style={styles.stringLabelRow}>
           {displayNames.map((name, idx) => (
             <Text
               key={`name-${idx}`}
-              style={[styles.stringLabel, { left: idx * stringSpacing - 8 }]}
+              style={[styles.stringLabel, { left: BOARD_PADDING + idx * stringSpacing - 8 }]}
             >
               {name}
             </Text>
@@ -225,11 +236,22 @@ const styles = StyleSheet.create({
   nut: {
     height: 4,
     backgroundColor: '#9090C0',
-    marginHorizontal: 16,
+    marginHorizontal: BOARD_PADDING,
     borderRadius: 2,
   },
+  nutHidden: {
+    backgroundColor: 'transparent',
+  },
+  baseFret: {
+    position: 'absolute',
+    right: -20,
+    top: -18,
+    fontFamily: 'Unbounded_700Bold',
+    fontSize: 10,
+    color: MUTED,
+  },
   grid: {
-    marginHorizontal: 16,
+    marginHorizontal: BOARD_PADDING,
     position: 'relative',
     marginTop: 0,
   },
