@@ -9,9 +9,9 @@ class YouTubeService:
     def extract_video_id(url: str) -> Optional[str]:
         """Extract video ID from YouTube URL"""
         patterns = [
-            r'(?:youtube\.com\/watch\?v=)([\w-]+)',
+            r'youtube\.com\/watch\?(?:[^\s#]*&)?v=([\w-]+)',
             r'(?:youtu\.be\/)([\w-]+)',
-            r'(?:youtube\.com\/embed\/)([\w-]+)',
+            r'youtube\.com\/(?:embed|shorts)\/([\w-]+)',
         ]
         
         for pattern in patterns:

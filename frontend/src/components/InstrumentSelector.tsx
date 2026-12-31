@@ -1,6 +1,7 @@
 import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { useTexts } from '../i18n';
 import { Instrument } from '../types';
 
 const SURFACE = '#181828';
@@ -16,16 +17,17 @@ interface Props {
   onSelect: (instrument: Instrument) => void;
 }
 
-const instruments: { value: Instrument; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-  { value: 'guitar', label: 'Guitar', icon: 'musical-notes' },
-  { value: 'ukulele', label: 'Ukulele', icon: 'radio' },
-  { value: 'bass', label: 'Bass', icon: 'headset' },
+const instruments: { value: Instrument; icon: keyof typeof Ionicons.glyphMap }[] = [
+  { value: 'guitar', icon: 'musical-notes' },
+  { value: 'ukulele', icon: 'radio' },
+  { value: 'bass', icon: 'headset' },
 ];
 
 export const InstrumentSelector: React.FC<Props> = ({ selected, onSelect }) => {
+  const t = useTexts();
   return (
     <View style={styles.container}>
-      <Text style={styles.label}>Instrument</Text>
+      <Text style={styles.label}>{t.instrument}</Text>
       <View style={styles.options}>
         {instruments.map((item) => {
           const isSelected = selected === item.value;
@@ -42,7 +44,7 @@ export const InstrumentSelector: React.FC<Props> = ({ selected, onSelect }) => {
                 color={isSelected ? BG : MUTED}
               />
               <Text style={[styles.optionText, isSelected && styles.optionTextSelected]}>
-                {item.label}
+                {t.instruments[item.value]}
               </Text>
             </TouchableOpacity>
           );
@@ -54,7 +56,7 @@ export const InstrumentSelector: React.FC<Props> = ({ selected, onSelect }) => {
 
 const styles = StyleSheet.create({
   container: {
-    marginBottom: 24,
+    marginBottom: 18,
   },
   label: {
     fontFamily: 'Unbounded_700Bold',

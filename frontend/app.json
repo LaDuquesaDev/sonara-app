@@ -35,6 +35,13 @@
           "resizeMode": "contain",
           "backgroundColor": "#6366f1"
         }
+      ],
+      [
+        "expo-localization",
+        {
+          "supportedLocales": ["en", "es"],
+          "allowDynamicLocaleChangesAndroid": true
+        }
       ]
     ],
     "experiments": {

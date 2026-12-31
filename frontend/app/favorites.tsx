@@ -14,9 +14,11 @@ import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
 import { useStore } from '../src/store/useStore';
 import { api } from '../src/services/api';
-import { Favorite } from '../src/types';
+import { useTexts } from '../src/i18n';
+import { Difficulty, Favorite, Instrument } from '../src/types';
 
 export default function FavoritesScreen() {
+  const t = useTexts();
   const { favorites, setFavorites, removeFavorite, setCurrentSong } = useStore();
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
@@ -37,7 +39,7 @@ export default function FavoritesScreen() {
       setFavorites(data);
     } catch (error) {
       console.error('Error loading favorites:', error);
-      Alert.alert('Error', 'Failed to load favorites');
+      Alert.alert(t.error, t.loadFavoritesError);
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -46,12 +48,12 @@ export default function FavoritesScreen() {
 
   const handleDeleteFavorite = (id: string) => {
     Alert.alert(
-      'Delete Favorite',
-      'Are you sure you want to remove this from favorites?',
+      t.deleteFavorite,
+      t.deleteFavoriteMessage,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: t.cancel, style: 'cancel' },
         {
-          text: 'Delete',
+          text: t.delete,
           style: 'destructive',
           onPress: async () => {
             try {
@@ -59,7 +61,7 @@ export default function FavoritesScreen() {
               removeFavorite(id);
             } catch (error) {
               console.error('Error deleting favorite:', error);
-              Alert.alert('Error', 'Failed to delete favorite');
+              Alert.alert(t.error, t.deleteFavoriteError);
             }
           },
         },
@@ -71,11 +73,14 @@ export default function FavoritesScreen() {
     setCurrentSong({
       video_id: favorite.youtube_url.split('v=')[1] || '',
       video_title: favorite.video_title,
-      artist: 'Artist',
+      artist: t.unknownArtist,
       thumbnail_url: favorite.thumbnail_url,
       instrument: favorite.instrument,
       difficulty: favorite.difficulty,
       chords: favorite.chords,
+      rhythm: favorite.rhythm,
+      capo: favorite.capo,
+      suggested_capo: favorite.suggested_capo,
     });
     router.push('/player');
   };
@@ -99,13 +104,13 @@ export default function FavoritesScreen() {
           <View style={styles.metaBadge}>
             <Ionicons name="musical-notes" size={12} color="#6366f1" />
             <Text style={styles.metaText}>
-              {item.instrument.charAt(0).toUpperCase() + item.instrument.slice(1)}
+              {t.instruments[item.instrument as Instrument]}
             </Text>
           </View>
           <View style={styles.metaBadge}>
             <Ionicons name="bar-chart" size={12} color="#f59e0b" />
             <Text style={styles.metaText}>
-              {item.difficulty.charAt(0).toUpperCase() + item.difficulty.slice(1)}
+              {t.levels[item.difficulty as Difficulty]}
             </Text>
           </View>
         </View>
@@ -140,7 +145,7 @@ export default function FavoritesScreen() {
           >
             <Ionicons name="arrow-back" size={24} color="#1f2937" />
           </TouchableOpacity>
-          <Text style={styles.title}>Favorites</Text>
+          <Text style={styles.title}>{t.favorites}</Text>
           <View style={{ width: 40 }} />
         </View>
 
@@ -148,9 +153,9 @@ export default function FavoritesScreen() {
         {favorites.length === 0 ? (
           <View style={styles.emptyContainer}>
             <Ionicons name="heart-outline" size={64} color="#d1d5db" />
-            <Text style={styles.emptyTitle}>No favorites yet</Text>
+            <Text style={styles.emptyTitle}>{t.noFavorites}</Text>
             <Text style={styles.emptyText}>
-              Save your favorite songs to practice them later
+              {t.noFavoritesHint}
             </Text>
           </View>
         ) : (

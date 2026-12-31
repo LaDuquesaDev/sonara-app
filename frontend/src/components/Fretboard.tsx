@@ -1,11 +1,17 @@
 import React, { useEffect, useRef } from 'react';
 import { View, Text, StyleSheet, Animated, Dimensions } from 'react-native';
-import { Instrument } from '../types';
+import { Instrument, Rhythm } from '../types';
+import { useTexts } from '../i18n';
+import { useStrumStep } from '../hooks/useStrumStep';
+import { StrumLight, StrumPattern } from './StrumGuide';
 
 interface Props {
   instrument: Instrument;
   fingering: number[];
   chordName: string;
+  rhythm?: Rhythm | null;
+  getTime: () => number | null;
+  playbackRate: number;
 }
 
 const { width } = Dimensions.get('window');
@@ -19,14 +25,15 @@ const LIME = '#C8FF00';
 
 // Finger colors: 1=Index(pink), 2=Middle(orange), 3=Ring(lime), 4=Pinky(cyan)
 const FINGER_COLORS = ['#FF2080', '#FF9500', '#C8FF00', '#00F0C8'];
-const FINGER_LABELS = ['Index', 'Middle', 'Ring', 'Pinky'];
 const FINGER_TEXT_COLORS = ['#0D0D14', '#0D0D14', '#0D0D14', '#0D0D14'];
 
 const FRET_COUNT = 4;
-const FRET_HEIGHT = 52;
+const FRET_HEIGHT = 46;
 const BOARD_PADDING = 24; // leaves room for the outer strings' finger dots
 
-export const Fretboard: React.FC<Props> = ({ instrument, fingering, chordName }) => {
+export const Fretboard: React.FC<Props> = ({ instrument, fingering, chordName, rhythm, getTime, playbackRate }) => {
+  const t = useTexts();
+  const strum = useStrumStep(rhythm, getTime);
   const stringCount = instrument === 'guitar' ? 6 : 4;
   // Fingering already comes low string first, matching the labels left to right
   const displayStrings = fingering.slice(0, stringCount);
@@ -106,7 +113,13 @@ export const Fretboard: React.FC<Props> = ({ instrument, fingering, chordName })
 
         {/* Grid area */}
         <View style={[styles.grid, { height: FRET_HEIGHT * FRET_COUNT }]}>
-          {baseFret > 1 && <Text style={styles.baseFret}>{baseFret}fr</Text>}
+          {rhythm && (
+            <View style={styles.strumLayer} pointerEvents="none">
+              <StrumLight strum={strum} height={FRET_HEIGHT * FRET_COUNT} />
+            </View>
+          )}
+
+          {baseFret > 1 && <Text style={styles.baseFret}>{t.fret(baseFret)}</Text>}
 
           {/* Horizontal fret lines */}
           {Array.from({ length: FRET_COUNT + 1 }).map((_, i) => (
@@ -184,11 +197,17 @@ export const Fretboard: React.FC<Props> = ({ instrument, fingering, chordName })
             </Text>
           ))}
         </View>
+
+        {rhythm && <StrumPattern
+            rhythm={rhythm}
+            activeSlot={strum?.slot ?? null}
+            playbackRate={playbackRate}
+          />}
       </View>
 
       {/* Legend */}
       <View style={styles.legend}>
-        {FINGER_LABELS.map((label, i) => (
+        {t.fingers.map((label, i) => (
           <View key={label} style={styles.legendItem}>
             <View style={[styles.legendDot, { backgroundColor: FINGER_COLORS[i] }]} />
             <Text style={styles.legendText}>{label}</Text>
@@ -207,7 +226,7 @@ const styles = StyleSheet.create({
   board: {
     backgroundColor: SURFACE,
     borderRadius: 16,
-    paddingBottom: 16,
+    paddingBottom: 10,
     borderWidth: 1,
     borderColor: '#2A2A42',
     overflow: 'hidden',
@@ -238,6 +257,14 @@ const styles = StyleSheet.create({
     backgroundColor: '#9090C0',
     marginHorizontal: BOARD_PADDING,
     borderRadius: 2,
+  },
+  strumLayer: {
+    position: 'absolute',
+    top: 0,
+    bottom: 0,
+    left: -BOARD_PADDING,
+    right: -BOARD_PADDING,
+    overflow: 'hidden',
   },
   nutHidden: {
     backgroundColor: 'transparent',
@@ -287,7 +314,7 @@ const styles = StyleSheet.create({
   },
   stringLabelRow: {
     position: 'relative',
-    height: 28,
+    height: 22,
     marginTop: 6,
   },
   stringLabel: {

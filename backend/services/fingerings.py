@@ -37,6 +37,9 @@ A_SHAPES = {
     "maj7": (None, 0, 2, 1, 2, 0), "m7": (None, 0, 2, 0, 1, 0),
 }
 
+# Easier versions for beginners, without a full barre
+BEGINNER_SHAPES = {"guitar": {"F": [-1, -1, 3, 2, 1, 1]}}
+
 UKULELE_COMMON = {"Em": [0, 4, 3, 2], "E": [1, 4, 0, 2]}
 
 
@@ -89,5 +92,7 @@ def _fingering(name: str, instrument: str) -> Tuple[int, ...]:
     return tuple({"ukulele": _ukulele, "bass": _bass}.get(instrument, _guitar)(name))
 
 
-def get_fingering(name: str, instrument: str) -> List[int]:
+def get_fingering(name: str, instrument: str, beginner: bool = False) -> List[int]:
+    if beginner and name in BEGINNER_SHAPES.get(instrument, {}):
+        return list(BEGINNER_SHAPES[instrument][name])
     return list(_fingering(name, instrument))

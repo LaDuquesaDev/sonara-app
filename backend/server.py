@@ -12,7 +12,7 @@ import os
 load_dotenv()
 
 # Import routes
-from routes import chords, favorites, audio
+from routes import chords, favorites, audio, songs
 from rate_limiter import limiter
 
 AUDIO_CLEANUP_INTERVAL_SECONDS = int(os.getenv("AUDIO_CLEANUP_INTERVAL_SECONDS", str(6 * 3600)))
@@ -60,6 +60,7 @@ app.add_middleware(
 app.include_router(chords.router)
 app.include_router(favorites.router)
 app.include_router(audio.router)
+app.include_router(songs.router)
 
 @app.get("/api/health")
 async def health_check():

@@ -34,9 +34,9 @@ def _synth(names, seconds=3.0, detune=0.0):
 
 
 @pytest.mark.parametrize("difficulty,names,detune", [
-    ("beginner", ["C", "G", "Am", "F", "C", "G"], 0),
+    ("intermediate", ["C", "G", "Am", "F", "C", "G"], 0),
     ("intermediate", ["Eb", "Bb", "Cm", "Ab"], 0),
-    ("beginner", ["D", "A", "Bm", "G"], 0.3),
+    ("intermediate", ["D", "A", "Bm", "G"], 0.3),
     ("advanced", ["Dm7", "G7", "Cmaj7", "Am"], 0),
 ])
 def test_detects_progression_with_timing(tmp_path, difficulty, names, detune):
@@ -48,14 +48,14 @@ def test_detects_progression_with_timing(tmp_path, difficulty, names, detune):
 
 def test_silence_is_an_error(tmp_path):
     with pytest.raises(ChordDetectionError):
-        detect_chords(_write(tmp_path / "s.wav", np.zeros(22050 * 3)), "beginner")
+        detect_chords(_write(tmp_path / "s.wav", np.zeros(22050 * 3)), "intermediate")
 
 
 def test_undecodable_file_is_an_error(tmp_path):
     bad = tmp_path / "bad.m4a"
     bad.write_text("not audio")
     with pytest.raises(ChordDetectionError):
-        detect_chords(str(bad), "beginner")
+        detect_chords(str(bad), "intermediate")
 
 
 @pytest.mark.parametrize("instrument", ["guitar", "ukulele", "bass"])

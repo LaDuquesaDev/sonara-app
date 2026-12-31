@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import {
   View,
   Text,
-  TextInput,
   TouchableOpacity,
   StyleSheet,
   KeyboardAvoidingView,
@@ -14,15 +13,19 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { router } from 'expo-router';
+import { SongPicker } from '../src/components/SongPicker';
+import { useRecentSongs } from '../src/hooks/useRecentSongs';
 import { InstrumentSelector } from '../src/components/InstrumentSelector';
 import { DifficultySelector } from '../src/components/DifficultySelector';
-import { Instrument, Difficulty } from '../src/types';
+import { CapoSwitch } from '../src/components/CapoSwitch';
+import { useHasCapo } from '../src/hooks/useHasCapo';
+import { Instrument, Difficulty, SongResult } from '../src/types';
 import { api } from '../src/services/api';
+import { useTexts } from '../src/i18n';
 import { useStore } from '../src/store/useStore';
 
 const BG = '#0D0D14';
 const SURFACE = '#181828';
-const SURFACE2 = '#21213A';
 const BORDER = '#2A2A42';
 const LIME = '#C8FF00';
 const PINK = '#FF2080';
@@ -30,30 +33,33 @@ const WHITE = '#FFFFFF';
 const MUTED = '#7070A0';
 
 export default function HomeScreen() {
-  const [youtubeUrl, setYoutubeUrl] = useState('');
+  const t = useTexts();
+  const [song, setSong] = useState<SongResult | null>(null);
+  const { recents, addRecent } = useRecentSongs();
   const [instrument, setInstrument] = useState<Instrument>('guitar');
   const [difficulty, setDifficulty] = useState<Difficulty>('beginner');
+  const { hasCapo, changeHasCapo } = useHasCapo();
 
   const { setCurrentSong, isLoading, setLoading, setError } = useStore();
 
   const handleGenerateChords = async () => {
-    if (!youtubeUrl.trim()) {
-      Alert.alert('Error', 'Please enter a YouTube URL');
-      return;
-    }
+    if (!song) return;
 
     setLoading(true);
     setError(null);
 
     try {
-      const songData = await api.generateChords(youtubeUrl, instrument, difficulty);
+      const songData = await api.generateChords(
+        `https://www.youtube.com/watch?v=${song.video_id}`,
+        instrument,
+        difficulty,
+        hasCapo
+      );
+      addRecent(song);
       setCurrentSong(songData);
       router.push('/player');
     } catch (error: any) {
-      Alert.alert(
-        'Error',
-        error.message || 'Failed to generate chords. Please check the URL and try again.'
-      );
+      Alert.alert(t.error, t.generateErrors[error.message] ?? t.generateError);
       setError(error.message);
     } finally {
       setLoading(false);
@@ -76,7 +82,7 @@ export default function HomeScreen() {
             <View>
               <Text style={styles.titleWhite}>Music</Text>
               <Text style={styles.titleLime}>Covers</Text>
-              <Text style={styles.subtitle}>Learn your favorite songs</Text>
+              <Text style={styles.subtitle}>{t.tagline}</Text>
             </View>
             <TouchableOpacity
               style={styles.favoritesButton}
@@ -89,25 +95,7 @@ export default function HomeScreen() {
 
           {/* Card */}
           <View style={styles.card}>
-            {/* YouTube URL */}
-            <View style={styles.section}>
-              <Text style={styles.label}>YouTube URL</Text>
-              <View style={styles.inputWrapper}>
-                <View style={styles.ytIcon}>
-                  <Ionicons name="logo-youtube" size={20} color={WHITE} />
-                </View>
-                <TextInput
-                  style={styles.input}
-                  placeholder="youtube.com/watch?..."
-                  placeholderTextColor={MUTED}
-                  value={youtubeUrl}
-                  onChangeText={setYoutubeUrl}
-                  autoCapitalize="none"
-                  autoCorrect={false}
-                  keyboardType="url"
-                />
-              </View>
-            </View>
+            <SongPicker selected={song} onSelect={setSong} recents={recents} />
 
             {/* Instrument Selector */}
             <InstrumentSelector selected={instrument} onSelect={setInstrument} />
@@ -115,28 +103,34 @@ export default function HomeScreen() {
             {/* Difficulty Selector */}
             <DifficultySelector selected={difficulty} onSelect={setDifficulty} />
 
-            {/* Generate Button */}
-            <TouchableOpacity
-              style={[styles.generateButton, isLoading && styles.generateButtonDisabled]}
-              onPress={handleGenerateChords}
-              disabled={isLoading}
-              activeOpacity={0.85}
-            >
-              {isLoading ? (
-                <>
-                  <ActivityIndicator color={BG} size="small" />
-                  <Text style={styles.generateButtonText}>Listening to the song...</Text>
-                </>
-              ) : (
-                <>
-                  <Ionicons name="musical-note" size={18} color={BG} />
-                  <Text style={styles.generateButtonText}>Generate Chords</Text>
-                </>
-              )}
-            </TouchableOpacity>
+            {/* Only beginner songs are arranged for a capo */}
+            {difficulty === 'beginner' && instrument !== 'bass' && (
+              <CapoSwitch hasCapo={hasCapo} onChange={changeHasCapo} />
+            )}
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
+      {/* Always in sight, however long the list of songs is */}
+      <View style={styles.footer}>
+        <TouchableOpacity
+          style={[styles.generateButton, (isLoading || !song) && styles.generateButtonDisabled]}
+          onPress={handleGenerateChords}
+          disabled={isLoading || !song}
+          activeOpacity={0.85}
+        >
+          {isLoading ? (
+            <>
+              <ActivityIndicator color={BG} size="small" />
+              <Text style={styles.generateButtonText}>{t.generating}</Text>
+            </>
+          ) : (
+            <>
+              <Ionicons name="musical-note" size={18} color={BG} />
+              <Text style={styles.generateButtonText}>{t.generate}</Text>
+            </>
+          )}
+        </TouchableOpacity>
+      </View>
     </SafeAreaView>
   );
 }
@@ -152,13 +146,13 @@ const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 20,
     paddingTop: 16,
-    paddingBottom: 32,
+    paddingBottom: 16,
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'flex-start',
-    marginBottom: 28,
+    marginBottom: 18,
   },
   titleWhite: {
     fontFamily: 'Unbounded_800ExtraBold',
@@ -191,45 +185,14 @@ const styles = StyleSheet.create({
   card: {
     backgroundColor: SURFACE,
     borderRadius: 20,
-    padding: 20,
+    paddingHorizontal: 20,
+    paddingTop: 18,
     borderWidth: 1,
     borderColor: BORDER,
   },
-  section: {
-    marginBottom: 24,
-  },
-  label: {
-    fontFamily: 'Unbounded_700Bold',
-    fontSize: 10,
-    color: MUTED,
-    letterSpacing: 1.5,
-    textTransform: 'uppercase',
-    marginBottom: 10,
-  },
-  inputWrapper: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: SURFACE2,
-    borderRadius: 12,
-    borderWidth: 1,
-    borderColor: BORDER,
-    paddingHorizontal: 14,
-    height: 52,
-  },
-  ytIcon: {
-    width: 32,
-    height: 32,
-    borderRadius: 8,
-    backgroundColor: '#FF0000',
-    justifyContent: 'center',
-    alignItems: 'center',
-    marginRight: 12,
-  },
-  input: {
-    flex: 1,
-    fontFamily: 'Unbounded_400Regular',
-    fontSize: 12,
-    color: WHITE,
+  footer: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
   },
   generateButton: {
     backgroundColor: LIME,
@@ -239,7 +202,6 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     alignItems: 'center',
     gap: 8,
-    marginTop: 4,
     shadowColor: LIME,
     shadowOffset: { width: 0, height: 4 },
     shadowOpacity: 0.35,

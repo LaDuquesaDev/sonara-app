@@ -15,22 +15,40 @@ import { router } from 'expo-router';
 import YoutubePlayer, { PLAYER_STATES, YoutubeIframeRef } from 'react-native-youtube-iframe';
 import { useStore } from '../src/store/useStore';
 import { Fretboard } from '../src/components/Fretboard';
+import { usePlaybackClock } from '../src/hooks/usePlaybackClock';
 import { api } from '../src/services/api';
-import { Instrument } from '../src/types';
+import { useTexts } from '../src/i18n';
+import { Difficulty, Instrument } from '../src/types';
 
 const BG = '#0D0D14';
 const SURFACE = '#181828';
 const BORDER = '#2A2A42';
 const LIME = '#C8FF00';
 const PINK = '#FF2080';
+const ORANGE = '#FF9500';
 const WHITE = '#FFFFFF';
 const MUTED = '#7070A0';
 
+const MAX_SUMMARY_CHORDS = 6;
+const SPEEDS = [1, 0.75, 0.5];
+const FAST_CHANGES_PER_MINUTE = 40;
+// The library's bundled page has no handler for its own speed message.
+const SPEED_HANDLER = `
+  window.addEventListener('message', function (event) {
+    try {
+      var message = JSON.parse(event.data);
+      if (message.eventName === 'setPlaybackRate') player.setPlaybackRate(message.meta.playbackRate);
+    } catch (error) {}
+  });
+  true;
+`;
+const PLAYER_WEBVIEW_PROPS = { injectedJavaScript: SPEED_HANDLER };
 const POSITION_POLL_MS = 250;
 // YouTube identifies embedding apps by referrer: https://<bundle id>.
 const EMBED_ORIGIN = 'https://com.musiccovers.app';
 
 export default function PlayerScreen() {
+  const t = useTexts();
   const { currentSong, addFavorite } = useStore();
   const { width: windowWidth } = useWindowDimensions();
   const playerRef = useRef<YoutubeIframeRef>(null);
@@ -40,6 +58,7 @@ export default function PlayerScreen() {
   const [duration, setDuration] = useState(0);
   const [loading, setLoading] = useState(true);
   const [playerError, setPlayerError] = useState<string | null>(null);
+  const [speed, setSpeed] = useState(1);
   const [isSaved, setIsSaved] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
 
@@ -49,15 +68,24 @@ export default function PlayerScreen() {
     }
   }, [currentSong]);
 
+  const { getTime, syncClock, stopClock } = usePlaybackClock(speed);
+
   // The YouTube player has no progress event, so poll it to keep chords in sync.
   useEffect(() => {
     if (!playing) return;
+    let active = true;
     const interval = setInterval(async () => {
       const time = await playerRef.current?.getCurrentTime();
-      if (typeof time === 'number') setCurrentTime(time);
+      if (!active || typeof time !== 'number') return;
+      setCurrentTime(time);
+      syncClock(time);
     }, POSITION_POLL_MS);
-    return () => clearInterval(interval);
-  }, [playing]);
+    return () => {
+      active = false;
+      clearInterval(interval);
+      stopClock();
+    };
+  }, [playing, syncClock, stopClock]);
 
   const handlePlayerReady = async () => {
     setLoading(false);
@@ -88,8 +116,8 @@ export default function PlayerScreen() {
     setLoading(false);
     setPlayerError(
       error === 'embed_not_allowed'
-        ? "This video can't be played outside YouTube"
-        : 'Failed to load video'
+        ? t.notEmbeddable
+        : t.videoError
     );
   };
 
@@ -109,12 +137,15 @@ export default function PlayerScreen() {
         instrument: currentSong.instrument,
         difficulty: currentSong.difficulty,
         chords: currentSong.chords,
+        rhythm: currentSong.rhythm,
+        capo: currentSong.capo,
+        suggested_capo: currentSong.suggested_capo,
       });
       addFavorite(favorite);
       setIsSaved(true);
-      Alert.alert('Saved!', 'Song added to favorites.');
+      Alert.alert(t.saved, t.savedMessage);
     } catch {
-      Alert.alert('Error', 'Failed to save to favorites');
+      Alert.alert(t.error, t.saveError);
     } finally {
       setIsSaving(false);
     }
@@ -126,6 +157,28 @@ export default function PlayerScreen() {
   }) ?? 0;
 
   const currentChord = currentSong?.chords[Math.max(0, currentChordIndex)] || currentSong?.chords[0];
+
+  // The few chords to learn before playing; pointless when the song uses many
+  const songChords = [...new Set(currentSong?.chords.map((c) => c.chord))];
+  const chordSummary = [
+    currentSong?.capo ? t.capoOn(currentSong.capo) : null,
+    songChords.length <= MAX_SUMMARY_CHORDS ? songChords.join('  ') : null,
+  ]
+    .filter(Boolean)
+    .join('  ·  ');
+
+  const lastChange = currentSong?.chords[currentSong.chords.length - 1]?.timestamp ?? 0;
+  const hasFastChanges =
+    currentSong?.difficulty === 'beginner' &&
+    lastChange > 0 &&
+    (currentSong.chords.length / lastChange) * 60 * speed > FAST_CHANGES_PER_MINUTE;
+
+  // One tip at a time: easier chords first, then speed
+  const tip = currentSong?.suggested_capo
+    ? t.easierWithCapo(currentSong.suggested_capo)
+    : hasFastChanges
+      ? t.fastChanges
+      : null;
 
   const formatTime = (seconds: number) => {
     const mins = Math.floor(seconds / 60);
@@ -163,7 +216,7 @@ export default function PlayerScreen() {
               {currentSong.video_title}
             </Text>
             <Text style={styles.headerArtist} numberOfLines={1}>
-              {currentSong.artist}
+              {currentSong.artist} · {t.levels[currentSong.difficulty as Difficulty]}
             </Text>
           </View>
           <TouchableOpacity
@@ -189,6 +242,8 @@ export default function PlayerScreen() {
             height={videoHeight}
             videoId={currentSong.video_id}
             play={shouldPlay}
+            playbackRate={speed}
+            webViewProps={PLAYER_WEBVIEW_PROPS}
             // The library's hosted page ignores the play/pause messages v2.4.1 sends;
             // its bundled HTML handles them.
             useLocalHTML
@@ -203,7 +258,7 @@ export default function PlayerScreen() {
         <View style={styles.progressCard}>
           <View style={styles.progressRow}>
             <Text style={styles.chordCounter}>
-              Chord {Math.max(1, currentChordIndex + 1)} of {currentSong.chords.length}
+              {t.chordOf(Math.max(1, currentChordIndex + 1), currentSong.chords.length)}
             </Text>
             <Text style={styles.timeText}>
               {formatTime(currentTime)} / {formatTime(duration)}
@@ -214,27 +269,53 @@ export default function PlayerScreen() {
           </View>
         </View>
 
-        {/* Chord Circle + Play */}
+        {/* Play / Pause + Chord Circle */}
         <View style={styles.chordArea}>
-          <View style={styles.chordCircleOuter}>
+          <View style={styles.chordRow}>
             <TouchableOpacity
-              style={styles.chordCircle}
+              style={[styles.playBtn, (loading || !!playerError) && styles.disabledBtn]}
               onPress={togglePlayPause}
               disabled={loading || !!playerError}
-              activeOpacity={0.85}
+              hitSlop={8}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={playing ? t.pause : t.play}
             >
-              {loading ? (
-                <ActivityIndicator color={LIME} size="large" />
-              ) : (
-                <Text style={styles.chordLetter}>
-                  {currentChord?.chord || '—'}
-                </Text>
-              )}
+              <Ionicons name={playing ? 'pause' : 'play'} size={24} color={BG} />
+            </TouchableOpacity>
+            <View style={styles.chordCircleOuter}>
+              <TouchableOpacity
+                style={styles.chordCircle}
+                onPress={togglePlayPause}
+                disabled={loading || !!playerError}
+                activeOpacity={0.85}
+              >
+                {loading ? (
+                  <ActivityIndicator color={LIME} size="large" />
+                ) : (
+                  <Text style={styles.chordLetter} numberOfLines={1} adjustsFontSizeToFit>
+                    {currentChord?.chord || '—'}
+                  </Text>
+                )}
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              style={[styles.speedBtn, speed !== 1 && styles.speedBtnActive]}
+              onPress={() => setSpeed(SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length])}
+              hitSlop={8}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={t.speed(speed)}
+            >
+              <Text style={[styles.speedText, speed !== 1 && styles.speedTextActive]}>{speed}x</Text>
             </TouchableOpacity>
           </View>
-          <Text style={styles.playHint}>
-            {playerError ?? (loading ? 'Loading video...' : playing ? 'Follow along ↓' : 'Tap chord to play')}
-          </Text>
+          {playerError ? (
+            <Text style={styles.playerError}>{playerError}</Text>
+          ) : (
+            !!chordSummary && <Text style={styles.chordSummary}>{chordSummary}</Text>
+          )}
+          {tip && <Text style={styles.tip}>{tip}</Text>}
         </View>
 
         {/* Fretboard */}
@@ -248,6 +329,9 @@ export default function PlayerScreen() {
               instrument={currentSong.instrument as Instrument}
               fingering={currentChord.fingering || []}
               chordName={currentChord.chord}
+              rhythm={currentSong.rhythm}
+              getTime={getTime}
+              playbackRate={speed}
             />
           )}
           {currentChord?.lyric && (
@@ -386,12 +470,59 @@ const styles = StyleSheet.create({
     fontSize: 28,
     color: LIME,
     textAlign: 'center',
+    paddingHorizontal: 6,
   },
-  playHint: {
+  chordRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 28,
+  },
+  playBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    backgroundColor: LIME,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  speedBtn: {
+    width: 48,
+    height: 48,
+    borderRadius: 24,
+    borderWidth: 1,
+    borderColor: BORDER,
+    backgroundColor: SURFACE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  speedBtnActive: {
+    borderColor: LIME,
+  },
+  speedText: {
+    fontFamily: 'Unbounded_700Bold',
+    fontSize: 11,
+    color: MUTED,
+  },
+  speedTextActive: {
+    color: LIME,
+  },
+  tip: {
+    fontFamily: 'Unbounded_400Regular',
+    fontSize: 10,
+    color: ORANGE,
+    marginTop: 4,
+  },
+  chordSummary: {
+    fontFamily: 'Unbounded_600SemiBold',
+    fontSize: 12,
+    color: WHITE,
+  },
+  playerError: {
     fontFamily: 'Unbounded_400Regular',
     fontSize: 11,
     color: MUTED,
-    letterSpacing: 0.3,
+    marginBottom: 8,
   },
   scrollView: {
     flex: 1,

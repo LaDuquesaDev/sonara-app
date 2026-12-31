@@ -33,8 +33,8 @@ SCORE_SCALE = 12
 
 # How each level hears the song: (show seventh chords, cost of changing chord).
 # A higher cost keeps only the changes the audio supports strongly.
+# Beginner has its own rules, in easy_chords.py.
 LEVELS = {
-    "beginner": (False, 16),
     "intermediate": (False, 10),
     "advanced": (True, 10),
 }
@@ -44,7 +44,7 @@ class ChordDetectionError(Exception):
     """The audio could not be decoded or has no usable harmonic content."""
 
 
-def _load_audio(path: str) -> np.ndarray:
+def load_audio(path: str) -> np.ndarray:
     try:
         result = subprocess.run(
             ["ffmpeg", "-v", "error", "-i", path, "-vn", "-ac", "1",
@@ -121,11 +121,9 @@ def _smooth_path(scores: np.ndarray, change_cost: float) -> List[int]:
     return path[::-1]
 
 
-def detect_chords(path: str, difficulty: str) -> List[Tuple[float, str]]:
-    """Return [(start_seconds, chord_name), ...] covering the whole song."""
-    show_sevenths, change_cost = LEVELS.get(difficulty, LEVELS["beginner"])
-
-    samples = _load_audio(path)
+def _best_path(path: str, show_sevenths: bool, change_cost: float) -> Tuple[np.ndarray, List[int]]:
+    """Score every chord on every frame, and the smoothest path through them."""
+    samples = load_audio(path)
     if len(samples) < SAMPLE_RATE or np.abs(samples).max() < 1e-4:
         raise ChordDetectionError("Audio is too short or silent")
 
@@ -146,7 +144,7 @@ def detect_chords(path: str, difficulty: str) -> List[Tuple[float, str]]:
 
     # Chords with notes outside the song's key are rarer. The key is unknown,
     # so solve for all twelve and keep the one that explains the audio best.
-    best_total, path_idx = -np.inf, []
+    best_total, best_scores, path_idx = -np.inf, scores, []
     for key in range(12):
         outside = np.ones(12)
         outside[[(key + step) % 12 for step in MAJOR_SCALE]] = 0
@@ -156,12 +154,22 @@ def detect_chords(path: str, difficulty: str) -> List[Tuple[float, str]]:
         path = _smooth_path(in_key, change_cost)
         total = in_key[np.arange(len(path)), path].sum() - change_cost * np.count_nonzero(np.diff(path))
         if total > best_total:
-            best_total, path_idx = total, path
+            best_total, best_scores, path_idx = total, in_key, path
 
+    return best_scores, path_idx
+
+
+def score_triads(path: str) -> np.ndarray:
+    """Frames x 24 (C..B major, then minor): how well each triad fits each frame."""
+    return _best_path(path, False, LEVELS["intermediate"][1])[0]
+
+
+def detect_chords(path: str, difficulty: str) -> List[Tuple[float, str]]:
+    """Return [(start_seconds, chord_name), ...] covering the whole song."""
+    _, path_idx = _best_path(path, *LEVELS[difficulty])
     segments: List[Tuple[float, str]] = []
     for i, idx in enumerate(path_idx):
-        root, quality = chords[idx]
-        name = NOTES[root] + quality
+        name = NOTES[idx % 12] + list(CHORD_INTERVALS)[idx // 12]
         if not segments or segments[-1][1] != name:
             segments.append((round(i * HOP / SAMPLE_RATE, 2), name))
     return segments

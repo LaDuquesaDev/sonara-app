@@ -1,7 +1,8 @@
 import asyncio
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel
-from typing import List, Dict
+from typing import List, Dict, Optional
+from models.favorite import Rhythm
 from services.youtube_service import YouTubeService
 from services.chord_detector import ChordDetectionError
 from services.chord_service import ChordService
@@ -13,6 +14,7 @@ class ChordRequest(BaseModel):
     youtube_url: str
     instrument: str
     difficulty: str
+    use_capo: bool = False  # True: easier shapes for beginners, played with a capo
 
 class ChordResponse(BaseModel):
     video_id: str
@@ -22,6 +24,9 @@ class ChordResponse(BaseModel):
     instrument: str
     difficulty: str
     chords: List[Dict]
+    capo: int = 0  # chords are named and fingered relative to this fret
+    suggested_capo: int = 0  # fret that would avoid hard chords; 0 when there is nothing to gain
+    rhythm: Optional[Rhythm] = None  # None for bass or without a steady beat
 
 @router.post("/generate", response_model=ChordResponse)
 @limiter.limit("10/minute")
@@ -41,7 +46,9 @@ async def generate_chords(request: Request, body: ChordRequest):
         # Get video info
         video_info = await asyncio.to_thread(youtube_service.get_video_info, video_id)
         
-        chords = await ChordService().get_chords(video_id, body.instrument, body.difficulty)
+        song = await ChordService().get_song(
+            video_id, body.instrument, body.difficulty, body.use_capo
+        )
         
         return ChordResponse(
             video_id=video_id,
@@ -50,7 +57,10 @@ async def generate_chords(request: Request, body: ChordRequest):
             thumbnail_url=video_info["thumbnail"],
             instrument=body.instrument,
             difficulty=body.difficulty,
-            chords=chords
+            chords=song["chords"],
+            capo=song["capo"],
+            suggested_capo=song["suggested_capo"],
+            rhythm=song["rhythm"],
         )
     
     except HTTPException:

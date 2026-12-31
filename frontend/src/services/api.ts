@@ -1,4 +1,4 @@
-import { SongData, Favorite } from '../types';
+import { SongData, SongResult, Favorite } from '../types';
 import Constants from 'expo-constants';
 import { NativeModules } from 'react-native';
 
@@ -30,10 +30,23 @@ function getApiUrl(): string {
 export const API_URL = getApiUrl();
 
 export const api = {
+  async searchSongs(query: string, signal?: AbortSignal): Promise<SongResult[]> {
+    const response = await fetch(`${API_URL}/api/songs/search?q=${encodeURIComponent(query)}`, {
+      signal,
+    });
+
+    if (!response.ok) {
+      throw new Error('Could not search for songs. Please try again.');
+    }
+
+    return response.json();
+  },
+
   async generateChords(
     youtubeUrl: string,
     instrument: string,
-    difficulty: string
+    difficulty: string,
+    useCapo: boolean
   ): Promise<SongData> {
     const response = await fetch(`${API_URL}/api/chords/generate`, {
       method: 'POST',
@@ -44,6 +57,7 @@ export const api = {
         youtube_url: youtubeUrl,
         instrument,
         difficulty,
+        use_capo: useCapo,
       }),
     });
     
